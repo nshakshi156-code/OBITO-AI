@@ -1,0 +1,62 @@
+{
+  "createdAt": "2026-12-29T07:43:36.998Z",
+  "tableCount": 11,
+  "totalRecords": 0,
+  "snapshots": [
+    {
+      "tableName": "users",
+      "targetCollection": "users",
+      "rows": []
+    },
+    {
+      "tableName": "profiles",
+      "targetCollection": "userProfiles",
+      "rows": []
+    },
+    {
+      "tableName": "quest_progress",
+      "targetCollection": "learningProgress",
+      "rows": []
+    },
+    {
+      "tableName": "study_missions",
+      "targetCollection": "missions",
+      "rows": []
+    },
+    {
+      "tableName": "tsukuyomi_tests",
+      "targetCollection": "examResults",
+      "rows": []
+    },
+    {
+      "tableName": "user_achievements",
+      "targetCollection": "achievements",
+      "rows": []
+    },
+    {
+      "tableName": "progression_profiles",
+      "targetCollection": "userRanks",
+      "rows": []
+    },
+    {
+      "tableName": "lab_projects",
+      "targetCollection": "savedProjects",
+      "rows": []
+    },
+    {
+      "tableName": "community_notifications",
+      "targetCollection": "notifications",
+      "rows": []
+    },
+    {
+      "tableName": "community_posts",
+      "targetCollection": "communityPosts",
+      "rows": []
+    },
+    {
+      "tableName": "mission_preferences",
+      "targetCollection": "userSettings",
+      "rows": []
+    }
+  ]
+}

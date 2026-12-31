@@ -1,0 +1,79 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAllowedImage() {
+      return request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    function isAllowedDocumentOrCode() {
+      return request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(png|jpeg|webp)')
+          || request.resource.contentType == 'application/pdf'
+          || request.resource.contentType.matches('text/(plain|markdown|javascript|html|css|x-python)')
+          || request.resource.contentType == 'application/json'
+        );
+    }
+
+    // 1. Dashboard — profile images
+    match /profile-images/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid) && isAllowedImage();
+      allow delete: if isOwner(uid);
+    }
+
+    // 2. Kamui Library, Scrolls of Knowledge, Shinobi Quest — learning materials
+    match /learning-materials/{uid}/{fileName} {
+      allow read, delete: if isOwner(uid);
+      allow write: if isOwner(uid) && isAllowedDocumentOrCode();
+    }
+
+    // 3. My Learning / Curriculum — subject resources
+    match /subject-resources/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid) && isAllowedDocumentOrCode();
+      allow delete: if isOwner(uid);
+    }
+
+    // 4. Training Ground — project attachments
+    match /project-files/{uid}/{fileName} {
+      allow read, delete: if isOwner(uid);
+      allow write: if isOwner(uid) && isAllowedDocumentOrCode();
+    }
+
+    // 5. Akatsuki Community — community media
+    match /community-media/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid) && isAllowedImage();
+      allow delete: if isOwner(uid);
+    }
+
+    // 6. Rank System — achievement images (server/admin managed only)
+    match /achievement-media/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write, delete: if false;
+    }
+
+    // 7. Temporary uploads (user-isolated)
+    match /temporary-uploads/{uid}/{fileName} {
+      allow read, delete: if isOwner(uid);
+      allow write: if isOwner(uid) && isAllowedDocumentOrCode();
+    }
+
+    // Default deny for any other path
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

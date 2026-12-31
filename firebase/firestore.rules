@@ -1,0 +1,178 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function ownsDoc() {
+      return isSignedIn() && resource != null && resource.data.uid == request.auth.uid;
+    }
+
+    function willOwnDoc() {
+      return isSignedIn() && request.resource.data.uid == request.auth.uid;
+    }
+
+    // 1. users (private user account & student profile record + Focus Guard subcollections)
+    // Note: username / normalizedUsername / usernameUpdatedAt are server-authoritative via backend transactions
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && !('password' in request.resource.data)
+        && !('passwordHash' in request.resource.data)
+        && !('username' in request.resource.data)
+        && !('normalizedUsername' in request.resource.data)
+        && !('usernameUpdatedAt' in request.resource.data);
+      allow update: if isOwner(userId)
+        && request.resource.data.uid == resource.data.uid
+        && !('password' in request.resource.data)
+        && !('passwordHash' in request.resource.data)
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.normalizedUsername == resource.data.normalizedUsername
+        && request.resource.data.usernameUpdatedAt == resource.data.usernameUpdatedAt;
+      allow delete: if false;
+
+      match /focusPreferences/{docId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      match /focusSettings/{docId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      match /studySessions/{docId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      // Trusted checkpoint evaluations & break unlocks are server-authoritative only
+      match /checkpoints/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /breakHistory/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+    }
+
+    // 2. userProfiles (private student profile)
+    match /userProfiles/{userId} {
+      allow read, create, update: if isOwner(userId);
+      allow delete: if false;
+    }
+
+    // 3. userSettings (private preferences & notification settings)
+    match /userSettings/{userId} {
+      allow read, create, update: if isOwner(userId);
+      allow delete: if false;
+    }
+
+    // 4. subjects (verified curriculum catalog — server/admin managed only)
+    match /subjects/{subjectId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 5. chapters (verified curriculum chapters — server/admin managed only)
+    match /chapters/{chapterId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 6. learningProgress (user-isolated progress records)
+    match /learningProgress/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    // 7. missions (user-isolated Shinobi Missions)
+    match /missions/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    // 8. savedProjects (user-isolated Training Ground & Scrolls saved work)
+    match /savedProjects/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    // 9. notifications (user-isolated notification records)
+    match /notifications/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create: if false;
+      allow update: if ownsDoc() && request.resource.data.uid == resource.data.uid;
+    }
+
+    // 10. examResults (server-verified only — prevent client tampering)
+    match /examResults/{docId} {
+      allow read: if ownsDoc();
+      allow write: if false;
+    }
+
+    // 11. achievements (server-verified only — prevent client tampering)
+    match /achievements/{docId} {
+      allow read: if ownsDoc();
+      allow write: if false;
+    }
+
+    // 12. userRanks (server-verified XP/rank only — prevent client tampering)
+    match /userRanks/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // 13. communityPosts (Akatsuki Community — authenticated read, author-only write/delete)
+    match /communityPosts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if willOwnDoc();
+      allow update, delete: if ownsDoc();
+    }
+
+    // 14. usernames (globally unique username index — trusted backend Admin SDK transactions only)
+    // Never allow clients to read uids or write arbitrary username mappings
+    match /usernames/{normalizedUsername} {
+      allow read, write: if false;
+    }
+
+    // 15. SHINOBI GAME FORGE — user-isolated documents metadata, games, attempts & preferences
+    match /gameForgeDocuments/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    match /gameForgeGames/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    match /gameForgeAttempts/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create: if willOwnDoc();
+      // Prevent retroactive score/XP tampering by client updates
+      allow update: if false;
+    }
+
+    match /gameForgePreferences/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // 16. SHARINGAN AI Whiteboard Lessons (user-isolated strokes & annotations)
+    match /whiteboardLessons/{docId} {
+      allow read, delete: if ownsDoc();
+      allow create, update: if willOwnDoc();
+    }
+
+    // Default deny for any unspecified collection
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
