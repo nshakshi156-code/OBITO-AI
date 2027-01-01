@@ -301,6 +301,20 @@ export default function OnboardingScreen() {
         setUploadProgress(null);
       }
 
+      const result = await completeStudentOnboardingApi({
+        fullName: fullName.trim() || student.fullName || 'Shinobi Student',
+        displayName: fullName.trim() || student.fullName || 'Shinobi Student',
+        classGrade: educationLevel || 'Grade 10',
+        preferredLanguage: preferredLanguage || 'English',
+        username: !usernameLocked && username.trim() ? username.trim() : undefined,
+        schoolName: schoolName.trim() || undefined,
+        educationBoard: educationBoard || undefined,
+        country: country.trim() || undefined,
+        favouriteSubjects: subjects,
+        learningGoals,
+        photoURL: finalPhotoUrl,
+      });
+
       try {
         await Promise.race([
           saveOnboarding({
@@ -316,22 +330,8 @@ export default function OnboardingScreen() {
           new Promise<void>((resolve) => setTimeout(resolve, 3500)),
         ]);
       } catch {
-        // Non-blocking: continue with student profile persistence
+        // Profile is confirmed. Additional preferences are best effort.
       }
-
-      const result = await completeStudentOnboardingApi({
-        fullName: fullName.trim() || student.fullName || 'Shinobi Student',
-        displayName: fullName.trim() || student.fullName || 'Shinobi Student',
-        classGrade: educationLevel || 'Grade 10',
-        preferredLanguage: preferredLanguage || 'English',
-        username: !usernameLocked && username.trim() ? username.trim() : undefined,
-        schoolName: schoolName.trim() || undefined,
-        educationBoard: educationBoard || undefined,
-        country: country.trim() || undefined,
-        favouriteSubjects: subjects,
-        learningGoals,
-        photoURL: finalPhotoUrl,
-      });
 
       useAppStore.setState((state) => ({
         onboardingCompleted: true,
