@@ -129,8 +129,7 @@ export async function fetchStudentProfile(token?: string): Promise<StudentProfil
     if (!uid) throw error;
     const raw = await withTimeout(
       firestoreService.getUserDoc<Record<string, unknown>>('users', uid),
-      3500,
-      null
+      6000
     );
     if (!raw) return { studentProfile: null, onboardingCompleted: false };
     const now = new Date().toISOString();
@@ -263,6 +262,8 @@ export async function completeStudentOnboardingApi(
   },
   token?: string
 ): Promise<{ studentProfile: StudentProfilePayload; onboardingCompleted: boolean; nextRoute: '/dashboard' }> {
+  const initialUid = getCurrentFirebaseUser()?.uid;
+  let receivedResponse = false;
   const authToken = await resolveBearerToken(token);
   try {
     const response = await fetchWithTimeout(`${API_BASE_URL}/profile/onboarding`, {
@@ -273,30 +274,55 @@ export async function completeStudentOnboardingApi(
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
       body: JSON.stringify(payload),
-    });
-    return await parseJsonOrThrow<{
+    }, 15000);
+    receivedResponse = true;
+    const result = await parseJsonOrThrow<{
       studentProfile: StudentProfilePayload;
       onboardingCompleted: boolean;
       nextRoute: '/dashboard';
     }>(response);
+    if (!result.studentProfile?.uid || result.onboardingCompleted !== true ||
+        result.studentProfile.onboardingCompleted !== true ||
+        initialUid !== getCurrentFirebaseUser()?.uid ||
+        (initialUid && result.studentProfile.uid !== initialUid)) {
+      throw new Error('Could not confirm the profile for this account. Please retry.');
+    }
+    if (initialUid) {
+      const profile = result.studentProfile;
+      await savePersistedSession({
+        uid: initialUid, email: getCurrentFirebaseUser()?.email ?? null,
+        displayName: profile.displayName, fullName: profile.fullName,
+        username: profile.normalizedUsername || profile.username,
+        photoURL: profile.photoURL, onboardingCompleted: true,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return result;
   } catch (error) {
-    if (!shouldUseFirestoreFallback(error) || !firestoreService.isReady()) throw error;
+    // Never bypass an explicit backend rejection or username reservation.
+    if (receivedResponse || !(error instanceof TypeError)) throw error;
+    if (!firestoreService.isReady()) throw new TypeError('Profile server unreachable. Check the connection and retry.');
     const uid = getCurrentFirebaseUser()?.uid;
-    if (!uid) throw error;
+    if (!uid || uid !== initialUid) throw error;
     let existing: Record<string, unknown> | null = null;
     try {
       existing = await withTimeout(
         firestoreService.getUserDoc<Record<string, unknown>>('users', uid),
-        2000,
+        6000,
         null
       );
     } catch {
       existing = null;
     }
+    const requested = payload.username?.trim().toLowerCase();
+    const reserved = existing?.normalizedUsername ?? existing?.username;
+    if (requested && (typeof reserved !== 'string' || reserved.toLowerCase() !== requested)) {
+      throw new TypeError('The profile server could not confirm your username. Keep this screen open and retry when connected.');
+    }
     const now = new Date().toISOString();
     const fullName = payload.fullName.trim();
     const merged: Record<string, unknown> = {
-      ...(existing ?? {}),
+      // setUserDoc merges fields. Avoid writing a stale copy of the entire user document.
       uid,
       fullName,
       displayName: payload.displayName?.trim() || fullName,
@@ -314,15 +340,21 @@ export async function completeStudentOnboardingApi(
         typeof existing?.profileCreatedAt === 'string' ? existing.profileCreatedAt : now,
       profileUpdatedAt: now,
     };
-    await withTimeout(firestoreService.setUserDoc('users', uid, uid, merged), 4500);
+    if (!existing) delete merged.profileCreatedAt;
+    const confirmed = await withTimeout(
+      firestoreService.setUserDoc('users', uid, uid, merged), 20000, false
+    );
+    if (!confirmed || getCurrentFirebaseUser()?.uid !== uid) {
+      throw new Error('Firebase has not confirmed the save. Keep this screen open, check your connection and retry.');
+    }
     const studentProfile: StudentProfilePayload = {
       uid,
       fullName,
       displayName: String(merged.displayName),
-      username: typeof merged.username === 'string' ? merged.username : payload.username ?? null,
+      username: typeof existing?.username === 'string' ? existing.username : payload.username ?? null,
       normalizedUsername:
-        typeof merged.normalizedUsername === 'string'
-          ? merged.normalizedUsername
+        typeof existing?.normalizedUsername === 'string'
+          ? existing.normalizedUsername
           : payload.username?.trim().toLowerCase() ?? null,
       classGrade: payload.classGrade,
       schoolName: payload.schoolName,
@@ -334,7 +366,7 @@ export async function completeStudentOnboardingApi(
       learningGoals: payload.learningGoals ?? [],
       photoURL: payload.photoURL ?? null,
       onboardingCompleted: true,
-      profileCreatedAt: String(merged.profileCreatedAt),
+      profileCreatedAt: String(merged.profileCreatedAt ?? now),
       profileUpdatedAt: now,
     };
     await savePersistedSession({
