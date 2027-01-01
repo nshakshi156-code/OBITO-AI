@@ -82,6 +82,7 @@ const FEATURED_MODULES = [
 ];
 
 const ALL_SEARCH_DESTINATIONS = [
+  { title: 'OBITO LIVE', tag: 'LIVE AI', route: '/modules/obito-live' },
   { title: 'Sharingan AI', tag: 'AI TUTOR', route: '/modules/sharingan-ai' },
   { title: 'Obito Socrates', tag: 'INQUIRY', route: '/modules/obito-socrates' },
   { title: 'Kamui Library', tag: 'LIBRARY', route: '/modules/kamui-library' },
@@ -293,6 +294,7 @@ export default function DashboardScreen() {
           {/* Quick Actions & Academy Overview Bar */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[
+              { label: 'OBITO LIVE', icon: 'radio-outline' as const, route: '/modules/obito-live' },
               { label: 'Continue Learning', icon: 'book-outline' as const, route: '/modules/curriculum' },
               { label: 'Start a Mission', icon: 'flame-outline' as const, route: '/modules/shinobi-missions' },
               { label: 'Open AI Tutor', icon: 'eye-outline' as const, route: '/modules/sharingan-ai' },

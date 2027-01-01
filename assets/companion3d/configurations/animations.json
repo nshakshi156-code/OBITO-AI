@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "status": "MANIFEST_READY_PENDING_GLB",
+  "clips": [
+    "Idle_Calm", "Idle_Focused", "Greeting", "Listening", "Thinking",
+    "Speaking_Normal", "Speaking_Explaining", "Nod_Yes", "Nod_Approval", "Head_Tilt",
+    "Point_Left", "Point_Right", "Present_Object", "Encourage", "Celebrate",
+    "Concerned", "Explain_Graph", "Interrupted", "Session_End", "Floating_Idle"
+  ]
+}

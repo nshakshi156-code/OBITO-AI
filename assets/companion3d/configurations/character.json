@@ -1,0 +1,18 @@
+{
+  "characterId": "obito-mentor-v1",
+  "displayName": "OBITO LIVE Mentor",
+  "status": "ASSET_PENDING",
+  "notes": "No compiled .glb exists yet — run character-studio/scripts/build_character_pipeline.py in Blender 4.x and replace the proxy geometry with your sculpted mesh.",
+  "expectedModels": {
+    "high": "assets/companion3d/models/companion_high.glb",
+    "medium": "assets/companion3d/models/companion_medium.glb",
+    "low": "assets/companion3d/models/companion_low.glb"
+  },
+  "bones": [
+    "ROOT", "PELVIS", "SPINE_01", "SPINE_02", "CHEST", "NECK", "HEAD",
+    "EYE_L", "EYE_R", "JAW", "FACE_GUARD",
+    "CLAVICLE_L", "UPPER_ARM_L", "FOREARM_L", "HAND_L",
+    "CLAVICLE_R", "UPPER_ARM_R", "FOREARM_R", "HAND_R"
+  ],
+  "fallbackMode": "cinematic-2d-stage"
+}

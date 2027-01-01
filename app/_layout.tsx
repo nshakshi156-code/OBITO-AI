@@ -22,6 +22,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ObitoSplashOverlay } from '@/components/animations';
 import { AppErrorBoundary } from '@/components/common/AppErrorBoundary';
+import { GlobalCompanionHost } from '@/components/companion/GlobalCompanionHost';
 import { THEME } from '@/constants/theme';
 import { FirebaseAuthProvider, useFirebaseAuth } from '@/services/firebase/AuthProvider';
 import { useOfflineStore } from '@/stores/useOfflineStore';
@@ -90,6 +91,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings/index" />
         <Stack.Screen name="notifications/index" />
         <Stack.Screen name="modules/sharingan-ai" />
+        <Stack.Screen name="modules/obito-live" />
         <Stack.Screen name="modules/obito-socrates" />
         <Stack.Screen name="modules/kamui-library" />
         <Stack.Screen name="modules/curriculum" />
@@ -109,6 +111,7 @@ export default function RootLayout() {
         {__DEV__ ? <Stack.Screen name="development" /> : null}
         {__DEV__ ? <Stack.Screen name="design-preview" /> : null}
         </Stack>
+        <GlobalCompanionHost />
         </AppErrorBoundary>
         <RootSplashGate
           splashVisible={splashVisible}

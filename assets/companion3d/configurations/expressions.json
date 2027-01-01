@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "expressions": [
+    "neutral", "happy", "friendly", "serious", "thinking",
+    "curious", "encouraging", "proud", "surprised", "calm",
+    "concerned", "focused", "celebrating", "listening", "explaining"
+  ],
+  "shapeKeys": [
+    "Basis", "Blink_L", "Blink_R", "EyeWide_L", "EyeWide_R",
+    "BrowUp_L", "BrowUp_R", "BrowDown_L", "BrowDown_R",
+    "Smile_L", "Smile_R", "JawOpen", "MouthClose",
+    "MouthWide", "MouthRound", "MouthNarrow"
+  ],
+  "visemes": [
+    "viseme_sil", "viseme_PP", "viseme_FF", "viseme_TH", "viseme_DD",
+    "viseme_kk", "viseme_CH", "viseme_SS", "viseme_nn", "viseme_RR",
+    "viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U"
+  ]
+}
