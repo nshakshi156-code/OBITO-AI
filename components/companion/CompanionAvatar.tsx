@@ -1,4 +1,4 @@
-﻿import { Companion3DRenderer } from './Companion3DRenderer';
+import { Companion3DRenderer } from './Companion3DRenderer';
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';

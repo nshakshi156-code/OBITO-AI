@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +26,7 @@ type TabKey =
   | 'settings'
   | 'audit';
 
-const TABS: Array<{ key: TabKey; label: string }> = [
+const TABS: { key: TabKey; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'agents', label: 'Agents (11)' },
   { key: 'incidents', label: 'Incidents' },
@@ -59,14 +59,17 @@ export default function OwnerCommandCentreScreen() {
   const [overview, setOverview] = useState<CommandCentreOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(false);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const fetchOverview = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
-      const data = await ownerCommandService.getOverview();
+      const data = await Promise.resolve().then(() => ownerCommandService.getOverview());
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setOverview(data);
     } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setOverview(null);
       setErrorMsg(
         err instanceof Error
@@ -74,13 +77,29 @@ export default function OwnerCommandCentreScreen() {
           : 'Access denied. Verified project owner authentication is required.'
       );
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
+  const loadOverview = useCallback(() => {
+    setLoading(true);
+    setErrorMsg(null);
+    void fetchOverview();
+  }, [fetchOverview]);
+
   useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+    mountedRef.current = true;
+    const requestTimer = setTimeout(() => {
+      void fetchOverview();
+    }, 0);
+    return () => {
+      clearTimeout(requestTimer);
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, [fetchOverview]);
 
   const handleApproval = async (
     approvalId: string,

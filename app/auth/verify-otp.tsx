@@ -43,7 +43,7 @@ export default function VerifyOtpScreen() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [infoText, setInfoText] = useState<string | null>(null);
 
-  const inputRefs = useRef<Array<React.ElementRef<typeof TextInput> | null>>([]);
+  const inputRefs = useRef<(React.ElementRef<typeof TextInput> | null)[]>([]);
 
   useEffect(() => {
     if (countdown <= 0) return;

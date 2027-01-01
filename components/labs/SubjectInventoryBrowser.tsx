@@ -19,7 +19,7 @@ import {
   type SubjectInventoryItem,
 } from './subjectInventoryCatalog';
 
-const SUBJECTS: Array<{ id: InventorySubject | 'all'; label: string }> = [
+const SUBJECTS: { id: InventorySubject | 'all'; label: string }[] = [
   { id: 'all', label: 'All (276)' },
   { id: 'physics', label: 'Physics (58)' },
   { id: 'chemistry', label: 'Chemistry (48)' },

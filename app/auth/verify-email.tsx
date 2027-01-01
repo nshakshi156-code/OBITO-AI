@@ -82,6 +82,10 @@ export default function VerifyEmailScreen() {
               title="Continue to Shinobi Academy"
               onPress={() => {
                 void resolveAuthenticatedHomeRoute(user.uid).then((route) => {
+                  if (route === '/retry') {
+                    setErrorText('Unable to restore your profile. Check your connection and try again.');
+                    return;
+                  }
                   router.replace(route);
                 });
               }}

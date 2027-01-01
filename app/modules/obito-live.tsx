@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   AppState,
   KeyboardAvoidingView,
   Platform,
@@ -33,7 +32,6 @@ import {
 } from '@/services/companion/avatarExpressionController';
 import { aiService } from '@/services/api/aiService';
 import {
-  type ActionHistoryEntry,
   type RegisteredCompanionAction,
 } from '@/services/companion/companionActionRegistry';
 import {
@@ -105,9 +103,9 @@ export default function ObitoLiveScreen() {
   const [messages, setMessages] = useState<CompanionMessage[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<RegisteredCompanionAction | null>(null);
-  const [actionHistory, setActionHistory] = useState<ActionHistoryEntry[]>([]);
 
   const requestIdRef = useRef(0);
+  const requestInFlightRef = useRef<number | null>(null);
   const startListeningRef = useRef<() => void>(() => {});
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -152,16 +150,12 @@ export default function ObitoLiveScreen() {
   const sendPrompt = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
-      if (!text || activity === 'THINKING') return;
+      if (!text || activity === 'THINKING' || requestInFlightRef.current !== null) return;
 
       setNoticeText(null);
       const intent = recognizeCompanionAction(text);
       if (intent?.kind === 'prohibited') {
         setNoticeText(intent.reason);
-        setActionHistory((prev) => [
-          { id: `act-${Date.now()}`, actionId: 'BLOCKED', label: text.slice(0, 40), status: 'BLOCKED', timestamp: Date.now() },
-          ...prev.slice(0, 19),
-        ]);
         setInput('');
         return;
       }
@@ -181,10 +175,6 @@ export default function ObitoLiveScreen() {
         setInput('');
         if (intent.action.permission === 'CONFIRM_REQUIRED') {
           setPendingAction(intent.action);
-          setActionHistory((prev) => [
-            { id: `act-${Date.now()}`, actionId: intent.action.actionId, label: intent.action.label, status: 'AWAITING_CONFIRMATION', timestamp: Date.now() },
-            ...prev.slice(0, 19),
-          ]);
           return;
         }
         if (intent.action.actionId === 'STOP_SPEAKING') {
@@ -195,10 +185,6 @@ export default function ObitoLiveScreen() {
           setNoticeText(intent.spokenReply);
           router.push(intent.action.route as never);
         }
-        setActionHistory((prev) => [
-          { id: `act-${Date.now()}`, actionId: intent.action.actionId, label: intent.action.label, status: 'COMPLETED', timestamp: Date.now() },
-          ...prev.slice(0, 19),
-        ]);
         return;
       }
 
@@ -241,6 +227,7 @@ export default function ObitoLiveScreen() {
       setActivity('THINKING');
 
       const currentReq = ++requestIdRef.current;
+      requestInFlightRef.current = currentReq;
       try {
         const res = await aiService.sendChat({
           message: contextualPrompt,
@@ -297,13 +284,29 @@ export default function ObitoLiveScreen() {
           },
         ]);
         setActivity('ERROR');
+      } finally {
+        if (requestInFlightRef.current === currentReq) {
+          requestInFlightRef.current = null;
+        }
       }
     },
-    [activity, messages, onboarding, prefs.language, speakerEnabled]
+    [
+      activity,
+      backendConnected,
+      memoryStore,
+      messages,
+      onboarding,
+      prefs,
+      router,
+      speakerEnabled,
+      student.displayName,
+      student.fullName,
+    ]
   );
 
   const handleCancelRequest = () => {
     requestIdRef.current += 1;
+    requestInFlightRef.current = null;
     void Speech.stop();
     setActivity('INTERRUPTED');
     setTimeout(() => setActivity(backendConnected ? 'IDLE' : 'OFFLINE'), 350);
@@ -343,6 +346,7 @@ export default function ObitoLiveScreen() {
     // Barge-in / tap-to-interrupt when AI is speaking or thinking
     if (activity === 'SPEAKING' || activity === 'THINKING') {
       requestIdRef.current += 1;
+      requestInFlightRef.current = null;
       void voiceSynthesisService.stop();
       setActivity('INTERRUPTED');
       setTimeout(() => startListening(), 120);
@@ -509,10 +513,6 @@ export default function ObitoLiveScreen() {
                       if (pendingAction.actionId === 'CLEAR_CONVERSATION') {
                         setMessages([]);
                       }
-                      setActionHistory((prev) => [
-                        { id: `act-${Date.now()}`, actionId: pendingAction.actionId, label: pendingAction.label, status: 'COMPLETED', timestamp: Date.now() },
-                        ...prev.slice(0, 19),
-                      ]);
                       setPendingAction(null);
                       setNoticeText('Action completed.');
                     }}
@@ -522,10 +522,6 @@ export default function ObitoLiveScreen() {
                   </Pressable>
                   <Pressable
                     onPress={() => {
-                      setActionHistory((prev) => [
-                        { id: `act-${Date.now()}`, actionId: pendingAction.actionId, label: pendingAction.label, status: 'CANCELLED', timestamp: Date.now() },
-                        ...prev.slice(0, 19),
-                      ]);
                       setPendingAction(null);
                       setNoticeText('Action cancelled.');
                     }}

@@ -314,7 +314,7 @@ export async function completeStudentOnboardingApi(
         typeof existing?.profileCreatedAt === 'string' ? existing.profileCreatedAt : now,
       profileUpdatedAt: now,
     };
-    await withTimeout(firestoreService.setUserDoc('users', uid, uid, merged), 4500, true);
+    await withTimeout(firestoreService.setUserDoc('users', uid, uid, merged), 4500);
     const studentProfile: StudentProfilePayload = {
       uid,
       fullName,
@@ -351,7 +351,9 @@ export async function completeStudentOnboardingApi(
   }
 }
 
-export async function resolveAuthenticatedHomeRoute(uid?: string): Promise<'/welcome' | '/onboarding'> {
+export async function resolveAuthenticatedHomeRoute(
+  uid?: string
+): Promise<'/welcome' | '/onboarding' | '/retry'> {
   const applyProfileToStore = (profile: {
     fullName?: string;
     displayName?: string | null;
@@ -384,6 +386,7 @@ export async function resolveAuthenticatedHomeRoute(uid?: string): Promise<'/wel
     return completed;
   };
 
+  let retrievalFailed = false;
   try {
     if (uid && firestoreService.isReady()) {
       const doc = await withTimeout(
@@ -442,15 +445,17 @@ export async function resolveAuthenticatedHomeRoute(uid?: string): Promise<'/wel
       return completed ? '/welcome' : '/onboarding';
     }
   } catch {
+    retrievalFailed = true;
     // Fall through to encrypted local session cache below
   }
 
   if (uid) {
-    const cached = await loadPersistedSession();
+    const cached = await loadPersistedSession(uid);
     if (cached && cached.uid === uid && cached.onboardingCompleted) {
       applyProfileToStore(cached);
       return '/welcome';
     }
   }
+  if (retrievalFailed) return '/retry';
   return '/onboarding';
 }

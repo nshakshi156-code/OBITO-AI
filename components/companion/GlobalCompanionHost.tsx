@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
@@ -29,26 +29,38 @@ export function GlobalCompanionHost() {
     right: savedX > 0 ? Math.min(width - 72, savedX) : 16,
     bottom: savedY > 0 ? Math.min(height - 160, savedY) : 112,
   });
-  const dragOrigin = useRef(pos);
 
   const ctx = useMemo(() => resolveCompanionRouteContext(pathname), [pathname]);
 
-  const panResponder = useRef(
-    PanResponder.create({
+  const panResponder = useMemo(() => {
+    const dragState = {
+      currentPos: {
+        right: savedX > 0 ? Math.min(width - 72, savedX) : 16,
+        bottom: savedY > 0 ? Math.min(height - 160, savedY) : 112,
+      },
+      dragOrigin: {
+        right: savedX > 0 ? Math.min(width - 72, savedX) : 16,
+        bottom: savedY > 0 ? Math.min(height - 160, savedY) : 112,
+      },
+    };
+
+    return PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
       onPanResponderGrant: () => {
-        dragOrigin.current = pos;
+        dragState.dragOrigin = dragState.currentPos;
       },
       onPanResponderMove: (_, g) => {
-        const nextRight = Math.max(10, Math.min(width - 70, dragOrigin.current.right - g.dx));
-        const nextBottom = Math.max(88, Math.min(height - 140, dragOrigin.current.bottom - g.dy));
-        setPos({ right: nextRight, bottom: nextBottom });
+        dragState.currentPos = {
+          right: Math.max(10, Math.min(width - 70, dragState.dragOrigin.right - g.dx)),
+          bottom: Math.max(88, Math.min(height - 140, dragState.dragOrigin.bottom - g.dy)),
+        };
+        setPos(dragState.currentPos);
       },
       onPanResponderRelease: () => {
-        setFloatingPosition(pos.right, pos.bottom);
+        setFloatingPosition(dragState.currentPos.right, dragState.currentPos.bottom);
       },
-    })
-  ).current;
+    });
+  }, [height, savedX, savedY, setFloatingPosition, width]);
 
   if (!floatingEnabled || ctx.isRestrictedScreen) {
     return null;

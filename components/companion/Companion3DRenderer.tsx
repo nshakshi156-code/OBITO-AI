@@ -1,9 +1,11 @@
-﻿import React, { Suspense, useEffect, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Canvas, useFrame, useLoader } from '@react-three/fiber/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 
+// Metro loads GLB files as static assets through require().
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const MODEL = require('@/assets/companion3d/models/companion_medium.glb');
 
 interface Props {

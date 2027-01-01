@@ -13,6 +13,7 @@ import {
   type Unsubscribe,
   type User,
 } from 'firebase/auth';
+import type { FirebaseApp } from 'firebase/app';
 
 import { getFirebaseApp } from './firebaseApp';
 import type { FirebaseAuthUserSummary } from './firebaseTypes';
@@ -102,15 +103,34 @@ export function initializeFirebaseAuth(): Auth | null {
   const app = getFirebaseApp();
   if (!app) return null;
 
-  const auth = getAuth(app);
-  const isWeb = typeof window !== 'undefined' && typeof document !== 'undefined';
-  if (!persistenceConfigured && isWeb) {
-    persistenceConfigured = true;
-    void setPersistence(auth, browserLocalPersistence).catch(() => {
-      // Safe no-op if browser storage is restricted
-    });
+  try {
+    const isNative =
+      typeof navigator !== 'undefined' &&
+      (navigator as Navigator & { product?: string }).product === 'ReactNative';
+    if (isNative) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const reactNativeAuth = require('firebase/auth') as typeof import('firebase/auth') & {
+        initializeAuth: (app: FirebaseApp, deps: { persistence: never }) => Auth;
+        getReactNativePersistence: (storage: unknown) => never;
+      };
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+      cachedAuth = reactNativeAuth.initializeAuth(app, {
+        persistence: reactNativeAuth.getReactNativePersistence(AsyncStorage),
+      });
+    } else {
+      const auth = getAuth(app);
+      if (!persistenceConfigured) {
+        persistenceConfigured = true;
+        void setPersistence(auth, browserLocalPersistence).catch(() => {
+          // Safe no-op if browser storage is restricted
+        });
+      }
+      cachedAuth = auth;
+    }
+  } catch {
+    cachedAuth = getAuth(app);
   }
-  cachedAuth = auth;
   return cachedAuth;
 }
 

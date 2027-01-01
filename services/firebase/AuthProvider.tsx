@@ -87,9 +87,11 @@ export function FirebaseAuthProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const signOut = useCallback(async () => {
+    const uid = snapshot.user?.uid;
     await signOutFirebase();
-    await clearPersistedSession();
-    useAppStore.setState({ onboardingCompleted: false, hasEnteredAcademy: false });
+    await clearPersistedSession(uid);
+    useAppStore.getState().clearProtectedSessionState();
+    useAppStore.setState({ hasEnteredAcademy: false });
     setSnapshot((prev) => ({
       ...prev,
       status: 'unauthenticated',

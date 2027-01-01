@@ -83,6 +83,10 @@ export default function LoginScreen() {
       return;
     }
     void resolveAuthenticatedHomeRoute(user.uid).then((nextRoute) => {
+      if (nextRoute === '/retry') {
+        setErrorText('Unable to restore your profile. Check your connection and try again.');
+        return;
+      }
       router.replace(nextRoute);
     });
   }, [router, status, user]);

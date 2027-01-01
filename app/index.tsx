@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 
 import { KAMUI_NIGHTFALL } from '@/constants/theme';
@@ -10,7 +10,10 @@ import { useAppStore } from '@/stores/useAppStore';
 export default function IndexScreen() {
   const { status, user } = useFirebaseAuth();
   const storeOnboardingCompleted = useAppStore((s) => s.onboardingCompleted);
-  const [resolvedRoute, setResolvedRoute] = useState<'/dashboard' | '/onboarding' | null>(null);
+  const [resolvedRoute, setResolvedRoute] = useState<
+    '/dashboard' | '/onboarding' | '/retry' | null
+  >(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -29,13 +32,19 @@ export default function IndexScreen() {
     void resolveAuthenticatedHomeRoute(user.uid).then((route) => {
       if (!active) return;
       // Returning authenticated students who completed onboarding go directly to /dashboard.
-      setResolvedRoute(route === '/onboarding' ? '/onboarding' : '/dashboard');
+      setResolvedRoute(
+        route === '/onboarding'
+          ? '/onboarding'
+          : route === '/retry'
+            ? '/retry'
+            : '/dashboard'
+      );
     });
 
     return () => {
       active = false;
     };
-  }, [status, storeOnboardingCompleted, user]);
+  }, [retryCount, status, storeOnboardingCompleted, user]);
 
   if (status === 'loading') {
     return (
@@ -73,6 +82,44 @@ export default function IndexScreen() {
         }}
       >
         <ActivityIndicator size="large" color={KAMUI_NIGHTFALL.colors.crimson} />
+      </View>
+    );
+  }
+
+  if (targetRoute === '/retry') {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: KAMUI_NIGHTFALL.colors.voidBlack,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+          gap: 12,
+        }}
+      >
+        <Text style={{ color: '#F9FAFB', fontSize: 18, fontWeight: '800', textAlign: 'center' }}>
+          Unable to restore your profile
+        </Text>
+        <Text style={{ color: '#9CA3AF', textAlign: 'center' }}>
+          Firebase profile retrieval failed. Check your connection and try again.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setResolvedRoute(null);
+            setRetryCount((count) => count + 1);
+          }}
+          style={{
+            minHeight: 48,
+            paddingHorizontal: 20,
+            borderRadius: 12,
+            backgroundColor: '#991B1B',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Retry</Text>
+        </Pressable>
       </View>
     );
   }

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -14,22 +14,27 @@ export function FloatingCompanion() {
   const floatingEnabled = useCompanionStore((s) => s.floatingEnabled);
   const setFloatingEnabled = useCompanionStore((s) => s.setFloatingEnabled);
   const [pos, setPos] = useState({ right: 16, bottom: 112 });
-  const dragStart = useRef({ x: 0, y: 0, right: 16, bottom: 112 });
 
-  const panResponder = useRef(
-    PanResponder.create({
+  const panResponder = useMemo(() => {
+    const dragState = {
+      currentPos: { right: 16, bottom: 112 },
+      dragStart: { right: 16, bottom: 112 },
+    };
+
+    return PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
       onPanResponderGrant: () => {
-        dragStart.current = { x: 0, y: 0, right: pos.right, bottom: pos.bottom };
+        dragState.dragStart = dragState.currentPos;
       },
       onPanResponderMove: (_, g) => {
-        setPos({
-          right: Math.max(8, Math.min(280, dragStart.current.right - g.dx)),
-          bottom: Math.max(88, Math.min(540, dragStart.current.bottom - g.dy)),
-        });
+        dragState.currentPos = {
+          right: Math.max(8, Math.min(280, dragState.dragStart.right - g.dx)),
+          bottom: Math.max(88, Math.min(540, dragState.dragStart.bottom - g.dy)),
+        };
+        setPos(dragState.currentPos);
       },
-    })
-  ).current;
+    });
+  }, []);
 
   if (!floatingEnabled) return null;
 

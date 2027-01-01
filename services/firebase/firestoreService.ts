@@ -13,7 +13,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
-import { getFirebaseFirestoreInstance } from './client';
+import { getFirebaseAuthInstance, getFirebaseFirestoreInstance } from './client';
 import type { FirestoreCollectionName } from './firestoreModels';
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -44,6 +44,10 @@ export const firestoreService = {
   },
 
   async getUserDoc<T>(col: FirestoreCollectionName, docId: string): Promise<T | null> {
+    if (col === 'users') {
+      const uid = getFirebaseAuthInstance()?.currentUser?.uid;
+      if (!uid || uid !== docId) return null;
+    }
     const db = getFirebaseFirestoreInstance();
     if (!db) return null;
     const snap = await getDoc(doc(db, col, docId));
@@ -56,6 +60,9 @@ export const firestoreService = {
     uid: string,
     data: T
   ): Promise<boolean> {
+    if (col === 'users' && getFirebaseAuthInstance()?.currentUser?.uid !== uid) {
+      return false;
+    }
     const db = getFirebaseFirestoreInstance();
     if (!db) return false;
     const sanitized = stripUndefinedDeep({
