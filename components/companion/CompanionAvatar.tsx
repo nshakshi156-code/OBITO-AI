@@ -1,5 +1,5 @@
-﻿import { Companion3DRenderer } from './Companion3DRenderer';
-import React, { useEffect } from 'react';
+import { Companion3DRenderer } from './Companion3DRenderer';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
@@ -38,16 +38,7 @@ export interface CompanionAvatarProps {
   gesture?: AvatarGesture;
 }
 
-/**
- * Full-bleed cinematic OBITO LIVE stage replacing the old small SVG face.
- *
- * NOTE (Honest 3D Status): No rigged .glb/.gltf model, Blender, or Three.js/expo-gl
- * package is currently installed in this repo. This stage renders high-resolution
- * animated artwork (`obito-ai-live.gif` / `welcome-hero.jpg` / `kamui-portal.jpg`)
- * with subtle lighting & state-reactive energy â€” it does NOT claim to be a rigged 3D mesh.
- * Drop a real rigged model into `assets/companion3d/models/companion.glb` once
- * Three.js / Expo GL is approved to upgrade to genuine real-time 3D.
- */
+/** Cinematic stage with artwork fallback while the GLB loads. */
 export function CompanionAvatar({
   state,
   variant,
@@ -55,6 +46,9 @@ export function CompanionAvatar({
   batterySaver,
   expression = 'friendly',
 }: CompanionAvatarProps) {
+  const [modelReady, setModelReady] = useState(false);
+  const handleModelReady = useCallback(() => setModelReady(true), []);
+  const use3D = variant !== 'chibi' && variant !== 'shinobi-portrait';
   const spec = EXPRESSION_SPECS[expression] ?? EXPRESSION_SPECS.neutral;
   const shouldAnimate = !reducedMotion && !batterySaver && state !== 'PAUSED';
   const accentColor = state === 'OFFLINE' ? '#64748B' : spec.accentColor;
@@ -126,7 +120,7 @@ export function CompanionAvatar({
       />
 
       {/* Layer 3: Full-bleed character artwork */}
-      <Animated.View style={[styles.characterLayer, shouldAnimate ? characterStyle : undefined]}>
+      <Animated.View style={[styles.characterLayer, shouldAnimate ? characterStyle : undefined, use3D && modelReady ? { opacity: 0 } : undefined]}>
         <Image
           source={source}
           style={styles.characterImage}
@@ -135,11 +129,12 @@ export function CompanionAvatar({
         />
       </Animated.View>
 
-      {variant !== 'chibi' && variant !== 'shinobi-portrait' && (
+      {use3D && (
         <Companion3DRenderer
           state={state}
           reducedMotion={reducedMotion}
           batterySaver={batterySaver}
+          onReady={handleModelReady}
         />
       )}
 
