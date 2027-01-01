@@ -1,9 +1,11 @@
-﻿import React, { Suspense, useEffect, useMemo } from 'react';
+/* eslint-disable react/no-unknown-property -- React Three Fiber native scene properties */
+import React, { Suspense, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, useFrame, useLoader } from '@react-three/fiber/native';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro bundled GLB asset
 const MODEL = require('@/assets/companion3d/models/companion_medium.glb');
 
 interface Props {
@@ -15,6 +17,22 @@ interface Props {
 function Character({ state, reducedMotion, batterySaver }: Props) {
   const loaded = useLoader(GLTFLoader, MODEL);
   const gltf = Array.isArray(loaded) ? loaded[0] : loaded;
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => {
+    const bounds = new THREE.Box3().setFromObject(gltf.scene);
+    if (bounds.isEmpty() || !(camera instanceof THREE.PerspectiveCamera)) return;
+    const center = bounds.getCenter(new THREE.Vector3());
+    const extent = bounds.getSize(new THREE.Vector3());
+    const aspect = Math.max(size.width / Math.max(size.height, 1), 0.1);
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const distance = Math.max(extent.y / (2 * tangent), extent.x / (2 * tangent * aspect), 0.1) * 1.25 + extent.z / 2;
+    camera.position.set(center.x, center.y, center.z + distance);
+    camera.near = Math.max(distance / 1000, 0.001);
+    camera.far = Math.max(distance * 20, 100);
+    camera.lookAt(center);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, gltf.scene, size.width, size.height, invalidate]);
   const mixer = useMemo(
     () => new THREE.AnimationMixer(gltf.scene),
     [gltf.scene]
