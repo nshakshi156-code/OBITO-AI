@@ -12,12 +12,14 @@ interface Props {
   state: string;
   reducedMotion: boolean;
   batterySaver: boolean;
+  onReady?: () => void;
 }
 
-function Character({ state, reducedMotion, batterySaver }: Props) {
+function Character({ state, reducedMotion, batterySaver, onReady }: Props) {
   const loaded = useLoader(GLTFLoader, MODEL);
   const gltf = Array.isArray(loaded) ? loaded[0] : loaded;
   const { camera, size, invalidate } = useThree();
+  useEffect(() => { onReady?.(); }, [onReady]);
   useEffect(() => {
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     if (bounds.isEmpty() || !(camera instanceof THREE.PerspectiveCamera)) return;
