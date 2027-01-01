@@ -1,5 +1,5 @@
 /* eslint-disable react/no-unknown-property -- React Three Fiber native scene properties */
-import React, { Suspense, useEffect, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -38,11 +38,17 @@ function Character({ state, reducedMotion, batterySaver }: Props) {
     [gltf.scene]
   );
 
+  const previousAction = useRef<THREE.AnimationAction | null>(null);
+  useEffect(() => () => {
+    mixer.stopAllAction();
+    previousAction.current = null;
+  }, [mixer]);
+
   useEffect(() => {
     const keyword =
       state === 'SPEAKING' ? 'speak' :
-      state === 'LISTENING' ? 'listen' :
-      state === 'THINKING' ? 'think' : 'idle';
+      ['LISTENING', 'REQUESTING_PERMISSION'].includes(state) ? 'listen' :
+      ['THINKING', 'GENERATING', 'TRANSCRIBING'].includes(state) ? 'think' : 'idle';
 
     const clip =
       gltf.animations.find(a =>
@@ -56,12 +62,17 @@ function Character({ state, reducedMotion, batterySaver }: Props) {
     if (!clip) return;
 
     const action = mixer.clipAction(clip);
-    action.reset().fadeIn(0.25).play();
-
-    return () => {
-      action.stop();
-    };
-  }, [state, mixer, gltf.animations]);
+    const previous = previousAction.current;
+    if (previous === action) return;
+    action.reset().setEffectiveWeight(1).setEffectiveTimeScale(1).play();
+    if (previous) {
+      if (reducedMotion || batterySaver) previous.stop();
+      else previous.crossFadeTo(action, 0.3, false);
+    }
+    previousAction.current = action;
+    mixer.update(0);
+    invalidate();
+  }, [state, mixer, gltf.animations, reducedMotion, batterySaver, invalidate]);
 
   useFrame((_, delta) => {
     if (!reducedMotion && !batterySaver && state !== 'PAUSED') {
