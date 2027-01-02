@@ -7,7 +7,10 @@ module.exports = defineConfig([
     ignores: ['dist/*', '.expo/*'],
   },
   {
-    files: ['components/companion/Companion3DRenderer.tsx'],
+    files: [
+      'components/companion/Companion3DRenderer.tsx',
+      'components/animations/LoginGuardian.tsx',
+    ],
     rules: {
       'react/no-unknown-property': 'off',
     },

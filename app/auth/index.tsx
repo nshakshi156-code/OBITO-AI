@@ -1,340 +1,595 @@
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
-
-import { KamuiCinematicBackground } from '@/components/animations/KamuiCinematicBackground';
-import { LiveLoginScene } from '@/components/animations/LiveLoginScene';
-import { GlassCard, GlowingCard } from '@/components/cards';
-import {
-  CustomHeader,
-  ErrorMessage,
-  PrimaryButton,
-  ScreenContainer,
-  SecondaryButton,
-} from '@/components/common';
-import { FONT_FAMILIES, THEME } from '@/constants/theme';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as Speech from 'expo-speech';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  useAnimatedValue,
+  Easing,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useMotionPreferences } from '@/hooks/useMotionPreferences';
+import { AcademySky, Halo } from '@/components/animations/AcademySky';
+import { LoginGuardian } from '@/components/animations/LoginGuardian';
+import { ScreenContainer } from '@/components/common/ScreenContainer';
+import { FONT_FAMILIES as font } from '@/constants/theme';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
+import { loginWithEmail } from '@/services/firebase/firebaseAuth';
 import { signInWithGoogleWeb } from '@/services/firebase/googleAuth';
 import { resolveAuthenticatedHomeRoute } from '@/services/firebase/studentProfileService';
 
+type Method = 'google' | 'email';
+type Destination = '/dashboard' | '/welcome' | '/onboarding';
 export default function LoginScreen() {
   const router = useRouter();
-  const reducedMotion = useReducedMotion();
   const { status, user, configured, signOut } = useFirebaseAuth();
+  const {
+    reducedMotion: reduced,
+    isAppActive,
+    shouldAnimate,
+    particleBudget,
+  } = useMotionPreferences();
+  const { height, width } = useWindowDimensions();
+  const [focused, setFocused] = useState(false);
+  const active = focused && isAppActive;
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [focus, setFocus] = useState<'email' | 'password' | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const [busy, setBusy] = useState<Method | null>(null);
+  const [failure, setFailure] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const initiated = useRef(false);
+  const googleRoute = useRef<Destination | null>(null);
+  const enter = useAnimatedValue(reduced ? 1 : 0);
+  const exit = useAnimatedValue(0);
+  const still = !shouldAnimate || !focused;
+  const size = Math.min(
+    width * 0.52,
+    Math.max(124, Math.min(214, height * 0.225)),
+  );
 
-  const [loading, setLoading] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const [infoText, setInfoText] = useState<string | null>(null);
-
-  const logoEntrance = useSharedValue(reducedMotion ? 1 : 0);
-  const sweepX = useSharedValue(-160);
-  const floatY = useSharedValue(0);
-  const tiltDeg = useSharedValue(0);
-  const breatheScale = useSharedValue(1);
-
-  useEffect(() => {
-    if (reducedMotion) return;
-    logoEntrance.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
-    sweepX.value = withRepeat(
-      withTiming(260, { duration: 2800, easing: Easing.inOut(Easing.ease) }),
-      -1,
-      false
-    );
-    floatY.value = withRepeat(
-      withSequence(
-        withTiming(-10, { duration: 1100, easing: Easing.inOut(Easing.ease) }),
-        withTiming(4, { duration: 1100, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      true
-    );
-    tiltDeg.value = withRepeat(
-      withSequence(
-        withTiming(-4, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
-        withTiming(4, { duration: 1400, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      true
-    );
-    breatheScale.value = withRepeat(
-      withSequence(
-        withTiming(1.05, { duration: 1600, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.97, { duration: 1600, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      true
-    );
-  }, [breatheScale, floatY, logoEntrance, reducedMotion, sweepX, tiltDeg]);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   useEffect(() => {
-    if (status !== 'authenticated' || !user) return;
+    if (reduced) {
+      enter.setValue(1);
+      return;
+    }
+    const animation = Animated.timing(enter, {
+      toValue: 1,
+      duration: 1050,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [enter, reduced]);
+
+  // Only the auth observer can trigger navigation. Wait for Google's profile write first.
+  useEffect(() => {
+    if (!active || busy || status !== 'authenticated' || !user) return;
     if (!user.emailVerified) {
       router.replace('/auth/verify-email');
       return;
     }
-    void resolveAuthenticatedHomeRoute(user.uid).then((nextRoute) => {
-      if (nextRoute === '/retry') {
-        setErrorText('Unable to restore your profile. Check your connection and try again.');
-        return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function finish(uid: string) {
+      try {
+        const route =
+          googleRoute.current ?? (await resolveAuthenticatedHomeRoute(uid));
+        if (cancelled) return;
+        if (route === '/retry') throw new Error();
+        if (!initiated.current) {
+          router.replace(route);
+          return;
+        }
+        if (voice) {
+          try {
+            Speech.speak('Welcome to the Shinobi Academy.', {
+              language: 'en-US',
+              rate: 0.98,
+            });
+          } catch {
+            /* Voice is optional. */
+          }
+        }
+        if (reduced) {
+          router.replace(route);
+          return;
+        }
+        setLeaving(true);
+        exit.setValue(0);
+        Animated.timing(exit, {
+          toValue: 1,
+          duration: 620,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }).start();
+        timer = setTimeout(() => {
+          if (!cancelled) router.replace(route);
+        }, 640);
+      } catch {
+        if (!cancelled)
+          setFailure(
+            'Could not load your profile. Check your connection and try again.',
+          );
       }
-      router.replace(nextRoute);
-    });
-  }, [router, status, user]);
+    }
+    void finish(user.uid);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      exit.stopAnimation();
+    };
+  }, [active, busy, exit, reduced, retry, router, status, user, voice]);
 
-  const logoAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: logoEntrance.value,
-    transform: [
-      { translateY: floatY.value },
-      { rotate: `${tiltDeg.value}deg` },
-      { scale: (0.9 + logoEntrance.value * 0.1) * breatheScale.value },
-    ],
-  }));
-
-  const sweepAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: sweepX.value }],
-  }));
-
-  const handleGoogleSignIn = async () => {
-    if (loading) return;
-    setErrorText(null);
-    setInfoText(null);
-    setLoading(true);
+  async function submit(method: Method) {
+    if (busy || !configured || leaving) return;
+    setFailure('');
+    googleRoute.current = null;
+    initiated.current = true;
+    setBusy(method);
     try {
-      const outcome = await signInWithGoogleWeb();
-      if (outcome.status === 'signed_in' && outcome.nextRoute) {
-        router.replace(outcome.nextRoute);
-        return;
-      }
-      if (outcome.message) {
-        if (outcome.status === 'needs_linking') {
-          setErrorText(outcome.message);
-        } else {
-          setInfoText(outcome.message);
+      if (method === 'email') {
+        await loginWithEmail(email, password);
+        setPassword('');
+      } else {
+        const result = await signInWithGoogleWeb();
+        if (result.status === 'signed_in')
+          googleRoute.current = result.nextRoute ?? null;
+        else {
+          initiated.current = false;
+          if (result.status !== 'cancelled')
+            setFailure(
+              result.message || 'Google sign-in failed. Please try again.',
+            );
         }
       }
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Google Sign-in failed.');
+      initiated.current = false;
+      setFailure(
+        err instanceof Error ? err.message : 'Could not sign in. Try again.',
+      );
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
-  };
+  }
 
+  const disabled = !!busy || !configured || leaving;
+  const fade = (start: number, end: number) =>
+    enter.interpolate({
+      inputRange: [start, end],
+      outputRange: [0, 1],
+      extrapolate: 'clamp',
+    });
+  const fieldStyle = (key: typeof focus) => [
+    s.field,
+    focus === key && s.focused,
+  ];
   return (
     <ScreenContainer padded={false}>
-      <KamuiCinematicBackground atmosphere="login" />
-      <LiveLoginScene />
-      <CustomHeader
-        title="OBITO AI"
-        subtitle="The Shinobi Academy — Login"
-        showBackButton={status === 'authenticated'}
-        onBackPress={() => router.back()}
-      />
-
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Animated.View style={[{ alignItems: 'center', marginBottom: 14, marginTop: 4 }, logoAnimatedStyle]}>
-          <View
-            style={{
-              width: 148,
-              height: 148,
-              borderRadius: 74,
-              borderWidth: 2.5,
-              borderColor: '#EF4444',
-              backgroundColor: '#FFFFFF',
-              overflow: 'hidden',
-              shadowColor: '#EF4444',
-              shadowOpacity: 0.85,
-              shadowRadius: 20,
-              shadowOffset: { width: 0, height: 0 },
-              elevation: 12,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Image
-              source={require('@/assets/images/login-chibi-character.jpg')}
-              style={{ width: 142, height: 142 }}
-              resizeMode="contain"
-              accessibilityLabel="Lively masked shinobi character"
-            />
-            {!reducedMotion ? (
-              <Animated.View
-                pointerEvents="none"
-                style={[
+      <AcademySky count={particleBudget} still={still} />
+      <KeyboardAvoidingView
+        style={s.fill}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={s.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={s.shell}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: voice }}
+              accessibilityLabel="Spoken welcome after sign-in"
+              onPress={() => setVoice((v) => !v)}
+              style={s.sound}
+            >
+              <Ionicons
+                name={voice ? 'volume-high-outline' : 'volume-mute-outline'}
+                color="#fff1e3"
+                size={20}
+              />
+            </Pressable>
+            <Animated.View
+              style={{
+                height: size,
+                width: size,
+                opacity: fade(0, 0.45),
+                transform: [
                   {
-                    position: 'absolute',
-                    top: 0,
-                    bottom: 0,
-                    width: 60,
+                    translateY: enter.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-16, 0],
+                    }),
                   },
-                  sweepAnimatedStyle,
-                ]}
-              >
-                <LinearGradient
-                  colors={['transparent', 'rgba(255, 23, 79, 0.25)', 'transparent']}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={{ flex: 1 }}
-                />
-              </Animated.View>
-            ) : null}
+                ],
+              }}
+            >
+              <Halo still={still} />
+              <LoginGuardian
+                still={still}
+                focus={focus}
+                tracking={Math.min(0.38, -0.38 + email.length * 0.031)}
+              />
+            </Animated.View>
+            <Animated.View style={[s.brand, { opacity: fade(0.18, 0.68) }]}>
+              <Text style={s.logo}>
+                OBITO <Text style={s.red}>AI</Text>
+              </Text>
+              <Text style={s.caption}>THE SHINOBI ACADEMY</Text>
+            </Animated.View>
+            <Animated.View
+              style={[
+                s.card,
+                {
+                  opacity: fade(0.36, 1),
+                  transform: [
+                    {
+                      translateY: enter.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [34, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={['#401a298c', '#17142233', 'transparent']}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text accessibilityRole="header" style={s.heading}>
+                Welcome back
+              </Text>
+              {!configured && (
+                <Text style={s.error}>
+                  Sign-in is unavailable. Check your Firebase configuration.
+                </Text>
+              )}
+              {!!failure && (
+                <Text
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  style={s.error}
+                >
+                  {failure}
+                </Text>
+              )}
+              {status === 'loading' || status === 'authenticated' ? (
+                <>
+                  {failure ? (
+                    <Pressable
+                      style={s.action}
+                      onPress={() => {
+                        setFailure('');
+                        setRetry((n) => n + 1);
+                      }}
+                    >
+                      <Text style={s.link}>Try again</Text>
+                    </Pressable>
+                  ) : (
+                    <ActivityIndicator style={s.action} color="#ff766f" />
+                  )}
+                  {status === 'authenticated' && !leaving && (
+                    <Pressable
+                      style={s.action}
+                      onPress={() => {
+                        initiated.current = false;
+                        googleRoute.current = null;
+                        setFailure('');
+                        void signOut();
+                      }}
+                    >
+                      <Text style={s.link}>Sign out</Text>
+                    </Pressable>
+                  )}
+                </>
+              ) : (
+                <>
+                  <View style={fieldStyle('email')}>
+                    <Ionicons name="mail-outline" size={19} color="#d2c5d2" />
+                    <TextInput
+                      accessibilityLabel="Email address"
+                      placeholder="Email address"
+                      placeholderTextColor="#b7abba"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      keyboardType="email-address"
+                      value={email}
+                      onChangeText={setEmail}
+                      style={s.input}
+                      onFocus={() => setFocus('email')}
+                      onBlur={() => setFocus(null)}
+                      returnKeyType="next"
+                      onSubmitEditing={() => passwordInput.current?.focus()}
+                      editable={!disabled}
+                    />
+                  </View>
+                  <View style={fieldStyle('password')}>
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={19}
+                      color="#d2c5d2"
+                    />
+                    <TextInput
+                      ref={passwordInput}
+                      accessibilityLabel="Password"
+                      placeholder="Password"
+                      placeholderTextColor="#b7abba"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="current-password"
+                      value={password}
+                      onChangeText={setPassword}
+                      style={s.input}
+                      secureTextEntry={!visible}
+                      onFocus={() => setFocus('password')}
+                      onBlur={() => setFocus(null)}
+                      returnKeyType="go"
+                      onSubmitEditing={() => void submit('email')}
+                      editable={!disabled}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        visible ? 'Hide password' : 'Show password'
+                      }
+                      style={s.eye}
+                      onPress={() => setVisible((v) => !v)}
+                    >
+                      <Ionicons
+                        name={visible ? 'eye-off-outline' : 'eye-outline'}
+                        size={20}
+                        color="#d2c5d2"
+                      />
+                    </Pressable>
+                  </View>
+                  <Pressable
+                    accessibilityRole="link"
+                    disabled={disabled}
+                    style={s.forgot}
+                    onPress={() => router.push('/auth/forgot-password')}
+                  >
+                    <Text style={s.link}>Forgot password?</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    onPress={() => void submit('email')}
+                    style={({ pressed }) => [s.primary, pressed && s.pressed]}
+                  >
+                    <LinearGradient
+                      colors={['#e32742', '#b40d30']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={s.row}
+                    >
+                      {busy === 'email' ? (
+                        <ActivityIndicator color="white" />
+                      ) : (
+                        <>
+                          <Text style={s.buttonText}>Sign in</Text>
+                          <Ionicons
+                            name="arrow-forward"
+                            size={20}
+                            color="white"
+                          />
+                        </>
+                      )}
+                    </LinearGradient>
+                  </Pressable>
+                  {Platform.OS === 'web' && (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={disabled}
+                      onPress={() => void submit('google')}
+                      style={({ pressed }) => [
+                        s.row,
+                        s.google,
+                        pressed && s.pressed,
+                      ]}
+                    >
+                      <Ionicons name="logo-google" size={18} color="#fff" />
+                      <Text style={s.buttonText}>
+                        {busy === 'google'
+                          ? 'Connecting…'
+                          : 'Continue with Google'}
+                      </Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    accessibilityRole="link"
+                    disabled={disabled}
+                    style={s.action}
+                    onPress={() => router.push('/auth/register')}
+                  >
+                    <Text style={s.muted}>
+                      New here? <Text style={s.link}>Create account</Text>
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+            </Animated.View>
           </View>
-          <Text
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {leaving && (
+        <View style={s.portal}>
+          <Animated.View
             style={{
-              fontFamily: FONT_FAMILIES.displayBold,
-              fontSize: 22,
-              color: THEME.colors.textPrimary,
-              letterSpacing: 2.5,
-              marginTop: 10,
+              width: 160,
+              height: 160,
+              borderRadius: 80,
+              backgroundColor: '#140a18',
+              transform: [
+                {
+                  scale: exit.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.02, Math.hypot(width, height) / 140],
+                  }),
+                },
+                {
+                  rotate: exit.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['0deg', '165deg'],
+                  }),
+                },
+              ],
             }}
           >
-            OBITO AI
-          </Text>
-          <Text
-            style={{
-              fontFamily: FONT_FAMILIES.nav,
-              fontSize: 11,
-              color: THEME.colors.textSecondary,
-              letterSpacing: 3,
-              marginTop: 2,
-            }}
-          >
-            THE SHINOBI ACADEMY
-          </Text>
-        </Animated.View>
-        {!configured ? (
-          <GlassCard style={styles.noticeCard}>
-            <Text style={styles.noticeTitle}>Firebase Configuration Pending</Text>
-            <Text style={styles.noticeBody}>
-              Add EXPO_PUBLIC_FIREBASE_* keys to .env to connect live Firebase Authentication.
-            </Text>
-          </GlassCard>
-        ) : null}
-
-        {status === 'authenticated' && user ? (
-          <GlowingCard style={styles.card}>
-            <Text style={styles.title}>Welcome Back, {user.displayName || 'Shinobi'}</Text>
-            <Text style={styles.subtitle}>
-              Email: {user.email} • Verified: {user.emailVerified ? 'Yes' : 'Pending'}
-            </Text>
-            {!user.emailVerified ? (
-              <PrimaryButton
-                title="Verify Email Address"
-                onPress={() => router.push('/auth/verify-email')}
-                style={styles.btn}
-              />
-            ) : (
-              <PrimaryButton
-                title="Enter Shinobi Dashboard"
-                onPress={() => router.replace('/dashboard')}
-                style={styles.btn}
-              />
-            )}
-            <SecondaryButton
-              title="Sign Out"
-              onPress={() => void signOut()}
-              style={styles.btn}
-            />
-          </GlowingCard>
-        ) : (
-          <GlowingCard style={styles.card}>
-            <Text style={styles.title}>Welcome Back, Shinobi!</Text>
-            <Text style={styles.subtitle}>Sign in with your OBITO AI Academy account.</Text>
-
-            {errorText ? <ErrorMessage message={errorText} onRetry={() => setErrorText(null)} /> : null}
-            {infoText ? <Text style={styles.infoText}>{infoText}</Text> : null}
-
-            <PrimaryButton
-              title={loading ? 'Connecting Google...' : 'Continue with Google'}
-              onPress={() => void handleGoogleSignIn()}
-              disabled={loading}
-              style={styles.btn}
-            />
-
-            <SecondaryButton
-              title="Create Shinobi Account"
-              onPress={() => router.push('/auth/register')}
-              style={styles.btn}
-            />
-          </GlowingCard>
-        )}
-      </ScrollView>
+            <Halo still />
+          </Animated.View>
+        </View>
+      )}
     </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
+  fill: { flex: 1 },
   scroll: {
-    padding: 16,
-    paddingBottom: 40,
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 18,
   },
-  noticeCard: { marginBottom: 16 },
-  noticeTitle: { fontFamily: FONT_FAMILIES.displayBold, fontSize: 14, color: THEME.colors.orange, marginBottom: 8 },
-  noticeBody: { fontFamily: FONT_FAMILIES.body, fontSize: 12, color: THEME.colors.textSecondary },
-  card: { marginBottom: 16 },
-  title: { fontFamily: FONT_FAMILIES.display, fontSize: 20, color: THEME.colors.textPrimary, marginBottom: 8 },
-  subtitle: { fontFamily: FONT_FAMILIES.body, fontSize: 13, color: THEME.colors.textSecondary, marginBottom: 16 },
-  label: { fontFamily: FONT_FAMILIES.bodySemiBold, fontSize: 12, color: THEME.colors.textMuted, marginBottom: 8, marginTop: 8 },
-  input: {
-    minHeight: 48,
-    borderRadius: 12,
+  shell: { width: '100%', maxWidth: 426, alignItems: 'center' },
+  sound: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    zIndex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#140e1b88',
     borderWidth: 1,
-    borderColor: THEME.colors.border,
-    backgroundColor: 'rgba(8, 7, 13, 0.72)',
-    color: THEME.colors.textPrimary,
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    borderColor: '#ffffff26',
   },
-  passwordWrap: {
-    minHeight: 48,
+  brand: { alignItems: 'center', marginTop: 10, marginBottom: 22 },
+  logo: {
+    fontFamily: font.display,
+    fontSize: 32,
+    letterSpacing: 2,
+    color: '#fff6ea',
+  },
+  red: { color: '#ff515a' },
+  caption: {
+    fontFamily: font.bodySemiBold,
+    color: '#ffd3c2',
+    fontSize: 11,
+    letterSpacing: 3.3,
+    marginTop: 4,
+  },
+  card: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 8,
+    borderRadius: 26,
+    backgroundColor: '#16131fde',
+    borderWidth: 1,
+    borderColor: '#ffffff28',
+    overflow: 'hidden',
+  },
+  heading: {
+    fontFamily: font.bodyBold,
+    fontSize: 24,
+    color: '#fff7f1',
+    marginBottom: 6,
+  },
+  field: {
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: THEME.colors.border,
-    backgroundColor: 'rgba(8, 7, 13, 0.72)',
+    borderColor: '#49404e',
+    backgroundColor: '#0b0913dd',
+    paddingLeft: 14,
+    borderRadius: 14,
+    minHeight: 54,
   },
-  passwordInput: {
+  focused: { borderColor: '#ff6d71', backgroundColor: '#21121c' },
+  input: {
     flex: 1,
-    minHeight: 48,
-    color: THEME.colors.textPrimary,
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 13,
+    fontFamily: font.body,
+    fontSize: 16,
+    color: '#fff',
   },
-  eyeBtn: {
-    minWidth: 48,
+  eye: {
+    width: 48,
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  forgot: { alignSelf: 'flex-end', minHeight: 48, justifyContent: 'center' },
+  link: { fontFamily: font.bodySemiBold, fontSize: 14, color: '#ff9396' },
+  primary: { borderRadius: 14, overflow: 'hidden' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 52,
+    padding: 10,
+  },
+  google: {
+    marginTop: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#ffb0ad66',
+    backgroundColor: '#2b202e',
+    boxShadow: '0 0 12px #fa394329',
+  },
+  pressed: { opacity: 0.76 },
+  buttonText: { fontFamily: font.bodyBold, fontSize: 16, color: 'white' },
+  action: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 5,
   },
-  linkRow: {
-    alignSelf: 'flex-end',
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
+  muted: { fontFamily: font.body, fontSize: 14, color: '#d3c6d6' },
+  error: {
+    color: '#ffb5b9',
+    fontFamily: font.body,
+    fontSize: 14,
     marginTop: 8,
-    marginBottom: 8,
   },
-  linkText: { fontFamily: FONT_FAMILIES.bodySemiBold, fontSize: 13, color: THEME.colors.purpleGlow },
-  btn: { marginTop: 8, minHeight: 48 },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 16 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: THEME.colors.border },
-  dividerText: { fontFamily: FONT_FAMILIES.bodySemiBold, fontSize: 11, color: THEME.colors.textMuted },
-  infoText: { fontFamily: FONT_FAMILIES.bodyMedium, fontSize: 13, color: THEME.colors.success, marginBottom: 8 },
+  portal: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
 });
