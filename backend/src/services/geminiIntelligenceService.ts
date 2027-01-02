@@ -429,7 +429,7 @@ export class GeminiIntelligenceService {
         }
 
         const data = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: { content?: { parts?: { text?: string }[] } }[];
           usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
         };
         const rawContent = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';

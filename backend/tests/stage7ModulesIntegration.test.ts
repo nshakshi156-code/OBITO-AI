@@ -78,7 +78,7 @@ describe('FIREBASE STAGE 7 — ALL 16 MODULES INTEGRATION Tests', () => {
     const res = await fetch(`${baseUrl}/api/central/modules/audit`);
     assert.equal(res.status, 200);
     const body = (await res.json()) as {
-      modules: Array<{ key: string; firebaseConnected: boolean }>;
+      modules: { key: string; firebaseConnected: boolean }[];
     };
     assert.equal(body.modules.length, 16);
     for (const key of OBITO_16_MODULES) {

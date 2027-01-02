@@ -39,8 +39,8 @@ Potential energy stores gravitational work in elevated objects.
     );
   });
 
-  it('creates, lists, and deletes documents isolated by userId', () => {
-    const doc = createGameForgeDocument({
+  it('creates, lists, and deletes documents isolated by userId', async () => {
+    const doc = await createGameForgeDocument({
       userId: 'user-a',
       title: 'Optics Notes',
       fileName: 'optics.txt',
@@ -48,10 +48,10 @@ Potential energy stores gravitational work in elevated objects.
       byteSize: 64,
       rawText: 'Chapter 1: Reflection\nAngle of incidence equals angle of reflection.',
     });
-    assert.equal(listGameForgeDocuments('user-a').length, 1);
-    assert.equal(listGameForgeDocuments('user-b').length, 0);
-    assert.equal(deleteGameForgeDocument('user-b', doc.id), false);
-    assert.equal(deleteGameForgeDocument('user-a', doc.id), true);
-    assert.equal(listGameForgeDocuments('user-a').length, 0);
+    assert.equal((await listGameForgeDocuments('user-a')).length, 1);
+    assert.equal((await listGameForgeDocuments('user-b')).length, 0);
+    assert.equal(await deleteGameForgeDocument('user-b', doc.id), false);
+    assert.equal(await deleteGameForgeDocument('user-a', doc.id), true);
+    assert.equal((await listGameForgeDocuments('user-a')).length, 0);
   });
 });

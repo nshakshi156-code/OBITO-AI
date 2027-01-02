@@ -74,7 +74,7 @@ export function buildLessonGroundedFallbackQuestions(params: {
 }): FocusCheckpointQuestion[] {
   const { subjectName, chapterTitle, lessonTitle } = params;
 
-  const blueprints: Array<{
+  const blueprints: {
     type: FocusQuestionType;
     tier: ChuninDifficultyTier;
     tag: ChuninQuestionDesignTag;
@@ -84,7 +84,7 @@ export function buildLessonGroundedFallbackQuestions(params: {
     keywords?: string[];
     explanation: string;
     topicTag: string;
-  }> = [
+  }[] = [
     {
       type: 'mcq',
       tier: 'conceptual',

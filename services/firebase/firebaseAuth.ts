@@ -167,6 +167,10 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
 
 let signupDraft: { uid: string; fullName: string; username: string } | undefined;
 
+export function clearSignupDraft(uid: string) {
+  if (signupDraft?.uid === uid) signupDraft = undefined;
+}
+
 export function getSignupDraft(uid?: string) {
   return uid && signupDraft?.uid === uid ? signupDraft : undefined;
 }
@@ -180,8 +184,11 @@ export async function registerWithEmail(params: {
   confirmPassword: string;
   acceptedTerms: boolean;
 }): Promise<FirebaseAuthUserSummary> {
-  if (!params.fullName.trim()) {
-    throw new Error('Full name is required.');
+  if (params.fullName.trim().length < 2 || params.fullName.trim().length > 120) {
+    throw new Error('Full name must be 2–120 characters.');
+  }
+  if ((params.displayName?.trim().length ?? 0) > 80) {
+    throw new Error('Display name must be 80 characters or fewer.');
   }
   const usernameCheck = validateUsernameFormat(params.username);
   if (!usernameCheck.valid) {
@@ -212,9 +219,14 @@ export async function registerWithEmail(params: {
     // The authenticated onboarding endpoint owns profile writes and username claims.
     signupDraft = { uid: cred.user.uid, fullName: params.fullName.trim(), username: usernameCheck.normalized };
     void ensureVerificationEmail(cred.user.uid).catch(() => undefined);
+    const { savePersistedSession } = await import('./nativeSessionPersistence');
+    await savePersistedSession({
+      ...signupDraft, email: cred.user.email, displayName: params.displayName?.trim() || null,
+      onboardingCompleted: false, updatedAt: new Date().toISOString(),
+    });
     // A failed optional display name update must not turn a created login into a signup error.
     await updateProfile(cred.user, {
-      displayName: params.displayName?.trim() || params.fullName.trim(),
+      displayName: params.displayName?.trim() || params.fullName.trim().slice(0, 80),
     }).catch(() => undefined);
     return mapFirebaseUser(cred.user)!;
   } catch (err) {

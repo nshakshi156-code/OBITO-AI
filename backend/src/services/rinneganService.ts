@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 
-import { AiProviderError, generateAiResponse } from './aiProviderService';
+import { AiProviderError, generateAiResponse, getAiStatus } from './aiProviderService';
 import { getHokageWorkspace } from './hokageExamService';
 import { getMissionsWorkspace } from './missionsService';
 import { getRankWorkspace } from './rankEngineService';
@@ -508,7 +508,11 @@ export async function runAiLearningAnalysis(ownerKey: string, question?: string)
     .join('\n');
 
   try {
-    const analysis = await generateAiResponse({
+    const analysis = !getAiStatus().configured ? [
+      `Recorded progress (AI unavailable) — ${ws.summary.missionsCompleted} missions completed, ${ws.summary.totalLearningMinutes} minutes studied.`,
+      ...ws.recommendations.slice(0, 2).map(r => r.title + '. ' + r.reason),
+      'Complete a short practice set and compare your next result.',
+    ].join('\n') : await generateAiResponse({
       message: prompt,
       mode: 'detailed',
       language: 'English',

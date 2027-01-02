@@ -396,12 +396,12 @@ export class CodeFixerService {
     return resolved === this.repoRoot || resolved.startsWith(rootWithSep);
   }
 
-  inspectSourceFiles(relativePaths: string[]): Array<{
+  inspectSourceFiles(relativePaths: string[]): {
     relativePath: string;
     included: boolean;
     reason?: string;
     excerpt?: string;
-  }> {
+  }[] {
     return relativePaths.map((rel) => {
       const norm = rel.replace(/\\/g, '/').trim();
       if (isExcludedSensitivePath(norm)) {

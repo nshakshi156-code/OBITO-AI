@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { env } from '../config/env';
 import { AiProviderError, generateAiResponse } from './aiProviderService';
 import { getFirebaseAdminStatus } from './firebaseAdminService';
 import { awardProgressionEvent } from './rankEngineService';

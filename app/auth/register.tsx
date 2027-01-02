@@ -16,7 +16,7 @@ import {
 } from '@/components/common';
 import { FONT_FAMILIES, THEME } from '@/constants/theme';
 import { registerWithEmail } from '@/services/firebase/firebaseAuth';
-import { signInWithGoogleWeb } from '@/services/firebase/googleAuth';
+import { signInWithGoogle, supportsGoogleSignIn } from '@/services/firebase/googlePlatform';
 import { validateUsernameFormat } from '@/services/firebase/identityContracts';
 import { checkUsernameAvailability } from '@/services/firebase/usernameService';
 
@@ -122,7 +122,7 @@ export default function RegisterScreen() {
     setErrorText(null);
     setLoading(true);
     try {
-      const outcome = await signInWithGoogleWeb();
+      const outcome = await signInWithGoogle();
       if (outcome.status === 'signed_in' && outcome.nextRoute) {
         router.replace(outcome.nextRoute);
         return;
@@ -296,12 +296,14 @@ export default function RegisterScreen() {
             style={styles.btn}
           />
 
+          {supportsGoogleSignIn() && (
           <SecondaryButton
             title={loading ? 'Connecting Google...' : 'Continue with Google'}
             onPress={() => void handleGoogleSignUp()}
             disabled={loading}
             style={styles.btn}
           />
+          )}
 
           <SecondaryButton
             title="Existing account? Login"

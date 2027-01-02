@@ -30,7 +30,7 @@ export interface SecurityFinding {
   lastSeenAt: string;
 }
 
-const SECRET_RULES: Array<{ id: string; severity: SecuritySeverity; regex: RegExp; explanation: string }> = [
+const SECRET_RULES: { id: string; severity: SecuritySeverity; regex: RegExp; explanation: string }[] = [
   {
     id: 'PRIVATE_KEY_BLOCK',
     severity: 'CRITICAL',
@@ -70,8 +70,8 @@ const PRIVACY_LOG_PATTERNS = [
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
 ];
 
-export function scanTextForSecrets(text: string, component: string): Array<Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>> {
-  const findings: Array<Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>> = [];
+export function scanTextForSecrets(text: string, component: string): Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>[] {
+  const findings: Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>[] = [];
   const lines = text.split(/\r?\n/);
 
   for (let i = 0; i < lines.length; i++) {
@@ -95,8 +95,8 @@ export function scanTextForSecrets(text: string, component: string): Array<Omit<
   return findings;
 }
 
-export function scanFirebaseRules(rulesText: string, component = 'firebase/firestore.rules'): Array<Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>> {
-  const findings: Array<Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>> = [];
+export function scanFirebaseRules(rulesText: string, component = 'firebase/firestore.rules'): Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>[] {
+  const findings: Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>[] = [];
   const lines = rulesText.split(/\r?\n/);
 
   for (let i = 0; i < lines.length; i++) {
@@ -118,7 +118,7 @@ export function scanFirebaseRules(rulesText: string, component = 'firebase/fires
   return findings;
 }
 
-export function scanLogSampleForPrivacyLeaks(logText: string, component = 'backend/logs'): Array<Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>> {
+export function scanLogSampleForPrivacyLeaks(logText: string, component = 'backend/logs'): Omit<SecurityFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt' | 'lastSeenAt'>[] {
   const matched = PRIVACY_LOG_PATTERNS.some((re) => re.test(logText));
   if (!matched) return [];
   return [

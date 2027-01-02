@@ -30,11 +30,14 @@ export default function VerifyEmailScreen() {
   useEffect(() => {
     if (!uid || verified) return;
     let active = true;
-    setLoading(true);
-    setErrorText(null);
-    setInfoText('Requesting verification link…');
-    ensureVerificationEmail(uid, attempt > 0)
-      .then(message => { if (active) setInfoText(message); })
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setLoading(true);
+      setErrorText(null);
+      setInfoText('Requesting verification link…');
+      return ensureVerificationEmail(uid, attempt > 0);
+    })
+      .then(message => { if (active && message) setInfoText(message); })
       .catch(err => {
         if (!active) return;
         setInfoText(null);
@@ -81,7 +84,7 @@ export default function VerifyEmailScreen() {
           </Text>
 
           {authError ? <ErrorMessage message={authError} onRetry={() => void handleRefreshStatus()} /> : null}
-          {errorText ? <ErrorMessage message={errorText} onRetry={() => setErrorText(null)} /> : null}
+          {errorText ? <ErrorMessage message={errorText} onRetry={() => setAttempt(n => n + 1)} /> : null}
           {infoText ? <Text style={styles.infoText}>{infoText}</Text> : null}
 
           {user?.emailVerified ? (

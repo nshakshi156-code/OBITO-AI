@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import { Linking, NativeModules, Platform } from 'react-native';
 
@@ -5,9 +6,11 @@ import type { AndroidUsagePermissionState, DistractingAppSelection } from '../ty
 import { ANDROID_FOCUS_GUARD_CAPABILITIES } from './androidCapabilities';
 
 interface NativeFocusGuardBridge {
+  pinStudy?: () => Promise<void>;
+  releaseStudy?: () => Promise<void>;
   hasUsageStatsPermission?: () => Promise<boolean>;
   openUsageAccessSettings?: () => Promise<void>;
-  getLaunchableApps?: () => Promise<Array<{ packageName: string; appName: string }>>;
+  getLaunchableApps?: () => Promise<{ packageName: string; appName: string }[]>;
   detectForegroundDistractingApp?: (selectedPackages: string[]) => Promise<string | null>;
 }
 
@@ -16,7 +19,7 @@ const PREFS_STORAGE_KEY = 'obito_focus_guard_apps_v1';
 function getNativeModule(): NativeFocusGuardBridge | null {
   if (Platform.OS !== 'android') return null;
   const mod = NativeModules?.ShinobiFocusGuard as NativeFocusGuardBridge | undefined;
-  return mod ?? null;
+  return mod ?? requireOptionalNativeModule<NativeFocusGuardBridge>('ShinobiFocusGuard');
 }
 
 export async function inspectAndroidPermissionState(): Promise<AndroidUsagePermissionState> {
@@ -36,7 +39,7 @@ export async function inspectAndroidPermissionState(): Promise<AndroidUsagePermi
   if (!nativeMod?.hasUsageStatsPermission) {
     return {
       platform: 'android',
-      isExpoGo: true,
+      isExpoGo: false,
       requiresDevBuild: true,
       usageStatsGranted: false,
       overlayPermissionGranted: false,
@@ -121,4 +124,19 @@ export async function detectForegroundDistraction(
     .map((a) => a.packageName);
   if (packages.length === 0) return null;
   return nativeMod.detectForegroundDistractingApp(packages).catch(() => null);
+}
+
+export const canPinStudy = () => !!getNativeModule()?.pinStudy;
+
+export async function pinStudy() {
+  const mod = getNativeModule();
+  if (!mod?.pinStudy) {
+    await Linking.sendIntent('android.settings.WELLBEING_SETTINGS').catch(() => Linking.openSettings());
+    return;
+  }
+  await mod.pinStudy();
+}
+
+export async function releaseStudy() {
+  await getNativeModule()?.releaseStudy?.().catch(() => undefined);
 }

@@ -205,7 +205,7 @@ export interface BugHunterSchedulerOptions {
   intervalMs?: number;
   taskTimeoutMs?: number;
   maxRetries?: number;
-  healthProbe?: () => Promise<Array<BugReportInput>>;
+  healthProbe?: () => Promise<BugReportInput[]>;
 }
 
 export interface BugHunterSchedulerStatus {
@@ -240,7 +240,7 @@ export class BugHunterService {
   private lastRunAt: string | null = null;
   private lastStatus: 'idle' | 'ok' | 'timeout' | 'error' = 'idle';
   private lastError: string | null = null;
-  private readonly healthProbe: () => Promise<Array<BugReportInput>>;
+  private readonly healthProbe: () => Promise<BugReportInput[]>;
 
   constructor(options?: {
     storePath?: string;
@@ -261,7 +261,7 @@ export class BugHunterService {
     this.loadFromDisk();
   }
 
-  private async defaultHealthProbe(): Promise<Array<BugReportInput>> {
+  private async defaultHealthProbe(): Promise<BugReportInput[]> {
     const findings: BugReportInput[] = [];
     const fb = getFirebaseAdminStatus();
     if (!fb.configured) {

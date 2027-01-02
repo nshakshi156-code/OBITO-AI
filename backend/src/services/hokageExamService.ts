@@ -5,7 +5,7 @@ import {
   EXAM_CATEGORIES,
   VERIFIED_PYQ_BANK,
 } from '../data/hokageExamCatalog';
-import { AiProviderError, generateAiResponse } from './aiProviderService';
+import { AiProviderError, generateAiResponse, getAiStatus } from './aiProviderService';
 import { createTestSession, getTsukuyomiWorkspace } from './tsukuyomiService';
 
 export interface HokageRoadmapTask {
@@ -195,7 +195,13 @@ export async function generatePreparationRoadmap(
 
   let aiText = '';
   try {
-    aiText = await generateAiResponse({
+    aiText = !getAiStatus().configured ? JSON.stringify({
+      roadmapText: `Study guide (AI unavailable) — ${exam.name}. Use your ${input.availableHoursPerWeek} weekly hours to alternate syllabus review with timed practice. Revisit missed questions the next day.`,
+      tasks: (remainingTopics.length ? remainingTopics : allTopics).slice(0, 4).map(t => ({
+        title: `Review ${t.name} and solve three practice questions`, subject: t.subject,
+        durationMinutes: Math.min(60, Math.floor(input.availableHoursPerWeek * 15)),
+      })),
+    }) : await generateAiResponse({
       message: prompt,
       mode: 'detailed',
       language: 'English',
@@ -335,7 +341,10 @@ export async function askAiExamCoach(
     .join('\n');
 
   try {
-    const response = await generateAiResponse({
+    const response = !getAiStatus().configured ? [
+      `Progress review (AI unavailable) — ${doneCount} of ${totalCount} ${exam.shortName} topics complete.`,
+      `Practice ${tsukuyomi.stats.difficultTopics[0] || 'an unfinished syllabus topic'} for 20 minutes. Check each mistake against your notes and retry it tomorrow.`,
+    ].join(' ') : await generateAiResponse({
       message: prompt,
       mode: 'detailed',
       language: 'English',

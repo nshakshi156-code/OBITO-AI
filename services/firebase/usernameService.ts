@@ -1,7 +1,6 @@
+import { API_BASE_URL, fetchWithTimeout } from '../api/network';
 import { validateUsernameFormat } from './identityContracts';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000/api';
 
 export interface UsernameAvailabilityResponse {
   valid: boolean;
@@ -50,7 +49,7 @@ export async function checkUsernameAvailability(
     };
   }
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/auth/check-username?username=${encodeURIComponent(localCheck.normalized)}`,
     {
       method: 'GET',
@@ -76,7 +75,7 @@ export async function claimOrChangeUsername(
     authToken = (await getFirebaseIdToken()) ?? undefined;
   }
 
-  const response = await fetch(`${API_BASE_URL}/auth/username/claim`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/auth/username/claim`, {
     method: 'POST',
     credentials: 'include',
     headers: {

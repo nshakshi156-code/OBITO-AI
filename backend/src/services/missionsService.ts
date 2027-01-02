@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 
-import { AiProviderError, generateAiResponse } from './aiProviderService';
+import { AiProviderError, generateAiResponse, getAiStatus } from './aiProviderService';
 import { emitCentralNotification } from './notificationService';
 import { awardProgressionEvent } from './rankEngineService';
 import { getWorkspace as getScrollsWorkspace } from './scrollsService';
@@ -489,7 +489,15 @@ export async function generateAiStudyPlan(
     .filter(Boolean)
     .join('\n');
 
-  const aiResultText = await generateAiResponse({
+  const aiResultText = !getAiStatus().configured ? JSON.stringify({
+    summary: 'Five-day study template (AI unavailable). Take a five-minute break after each session.',
+    missions: ['Recall key ideas', 'Work an example', 'Solve practice questions', 'Review mistakes', 'Take a timed quiz'].map((task, dayOffset) => {
+      const subject = input.subjects[dayOffset % input.subjects.length] || 'General';
+      const topic = input.topics[dayOffset % input.topics.length] || subject;
+      return { title: `${task} — ${topic}`, subject, chapter: topic, topic, description: `${task} and check your notes. Goal: ${input.goals}`,
+        durationMinutes: Math.min(45, dailyMinutes - 5), dayOffset, priority: 'medium', difficulty: 'medium' };
+    }),
+  }) : await generateAiResponse({
     message: prompt,
     mode: 'detailed',
     language: 'English',

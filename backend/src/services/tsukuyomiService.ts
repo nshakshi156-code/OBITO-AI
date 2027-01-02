@@ -11,7 +11,7 @@ import {
   VERIFIED_QUESTION_BANK,
 } from '../data/tsukuyomiQuestionBank';
 import { pool } from '../database/pool';
-import { AiProviderError, generateAiResponse } from './aiProviderService';
+import { AiProviderError, generateAiResponse, getAiStatus } from './aiProviderService';
 
 export type TestCategory =
   | 'quick_practice'
@@ -695,7 +695,10 @@ export async function analyzeTestPerformance(ownerKey: string, testId: string) {
   ].join('\n');
 
   try {
-    const analysis = await generateAiResponse({
+    const analysis = !getAiStatus().configured ? [
+      `Score review (AI unavailable) — ${report.totalScore}/${report.maxScore}. ${wrongOnes.length} questions to review.`,
+      ...wrongOnes.slice(0, 5).map(w => `${w.topic}: retry “${w.prompt}” before checking the answer ${JSON.stringify(w.correctAnswer)}.`),
+    ].join('\n') : await generateAiResponse({
       message: prompt,
       mode: 'exam',
       language: 'English',

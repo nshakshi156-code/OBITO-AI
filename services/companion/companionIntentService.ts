@@ -56,7 +56,7 @@ export function recognizeCompanionAction(rawInput: string): RecognizedIntent {
   }
 
   // Navigation rules (English + Tamil + Tanglish)
-  const navRules: Array<{ pattern: RegExp; actionId: string; reply: string }> = [
+  const navRules: { pattern: RegExp; actionId: string; reply: string }[] = [
     { pattern: /(open|go to|show|start).*(physics|chemistry|biology|math|electronics|robotics|coding|virtual)?\s*lab|lab\s*open\s*pannu|training ground/, actionId: 'OPEN_TRAINING_GROUND', reply: 'Opening Kamui Dimension Virtual Laboratories.' },
     { pattern: /(open|go to|show).*(focus guard|focus mode|distraction)|focus.*start\s*pannu/, actionId: 'OPEN_FOCUS_GUARD', reply: 'Opening Shinobi Focus Guard.' },
     { pattern: /(open|go to|show).*(game forge|learning game)/, actionId: 'OPEN_GAME_FORGE', reply: 'Opening Shinobi Game Forge.' },

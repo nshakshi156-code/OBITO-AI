@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { canPinStudy, pinStudy, releaseStudy } from '../android/focusProtectionBridge';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AnimatedBackground } from '@/components/animations';
 import { GlassCard } from '@/components/cards';
@@ -18,7 +19,6 @@ import type { ChapterGroup } from '@/services/api/curriculumService';
 import { useAppStore } from '@/stores/useAppStore';
 
 import {
-  ANDROID_FOCUS_GUARD_CAPABILITIES,
 } from '../android/androidCapabilities';
 import {
   CheckpointCard,
@@ -105,6 +105,11 @@ export function FocusGuardDashboardScreen() {
     refreshPermissions,
   } = useFocusProtection(activeSession?.status ?? 'idle');
 
+  useEffect(() => {
+    if (activeSession?.status !== 'active') return;
+    return () => { void releaseStudy(); };
+  }, [activeSession?.status]);
+
   const loadSubjects = useCallback(async () => {
     setCurriculumLoading(true);
     setCurriculumError(null);
@@ -125,7 +130,8 @@ export function FocusGuardDashboardScreen() {
   }, [board, grade]);
 
   useEffect(() => {
-    void loadSubjects();
+    const initial = setTimeout(() => void loadSubjects(), 0);
+    return () => clearTimeout(initial);
   }, [loadSubjects]);
 
   useEffect(() => {
@@ -452,18 +458,23 @@ export function FocusGuardDashboardScreen() {
 
         {activeTab === 'protection' && (
           <GlassCard style={styles.detailCard}>
-            <Text style={styles.detailTitle}>Transparent Android Permission Disclosure</Text>
+            <Text style={styles.detailTitle}>Android focus options</Text>
             <Text style={styles.detailBody}>
-              • Platform: {permissionState.platform.toUpperCase()} (Expo Go:{' '}
-              {permissionState.isExpoGo ? 'Yes' : 'No'}){'\n'}• Usage Access (
-              {ANDROID_FOCUS_GUARD_CAPABILITIES.requiredPermission}):{' '}
-              {permissionState.usageStatsGranted ? 'Granted' : 'Not Granted'}
-              {'\n'}• Purpose: Only checks whether a selected distracting app is opened during an
-              active study session. Installed-app lists remain on-device.{'\n'}• Hidden
-              Monitoring & AccessibilityService Workaround: Never used.{'\n'}• Emergency Calls &
-              Dialer: Always allowed.
+              {canPinStudy()
+                ? 'Pin OBITO during an active session to stay in the app. Android asks for confirmation and allows you to unpin at any time. Pausing or finishing a session releases the pin. Optional Usage Access detects selected apps on this device.'
+                : 'This build cannot block apps directly. On Android, use Digital Wellbeing → Focus mode to choose distracting apps and turn on blocking.'}
             </Text>
+            {Platform.OS === 'android' && (
+              <PrimaryButton
+                title={canPinStudy() ? 'Pin active study session' : 'Open Android settings'}
+                disabled={canPinStudy() && activeSession?.status !== 'active'}
+                onPress={() => void pinStudy().catch(() => Alert.alert('Enable app pinning in Android settings first.'))}
+                style={{ marginBottom: 10 }}
+              />
+            )}
             {statusMessage ? <Text style={styles.detailBody}>{statusMessage}</Text> : null}
+            {canPinStudy() && <>
+              <Text style={styles.detailBody}>Usage Access: {permissionState.usageStatsGranted ? 'Granted' : 'Off'}</Text>
             <PrimaryButton
               title="Open Android Usage Access Settings"
               onPress={() => void requestUsageAccess()}
@@ -474,6 +485,7 @@ export function FocusGuardDashboardScreen() {
               onPress={() => void refreshPermissions()}
               style={{ marginBottom: 10 }}
             />
+            </>}
             <SecondaryButton
               title="Back to Focus Dashboard"
               onPress={() => setActiveTab('dashboard')}

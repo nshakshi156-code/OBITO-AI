@@ -8,7 +8,6 @@ import {
 
 import { initializeFirebaseAuth, mapFirebaseAuthError } from './firebaseAuth';
 import type { FirebaseAuthUserSummary } from './firebaseTypes';
-import { firestoreService } from './firestoreService';
 
 export interface GoogleOAuthConfig {
   webClientId: string;
@@ -94,30 +93,11 @@ export async function resolvePostGoogleProfile(params: {
   displayName: string | null;
   photoURL: string | null;
 }): Promise<{ isNewProfile: boolean; nextRoute: '/welcome' | '/onboarding' }> {
-  if (!firestoreService.isReady()) {
-    return { isNewProfile: true, nextRoute: '/onboarding' };
-  }
-  const existing = await firestoreService.getUserDoc('users', params.uid);
-  if (existing) {
-    const completed = (existing as { onboardingCompleted?: boolean }).onboardingCompleted === true;
-    return {
-      isNewProfile: false,
-      nextRoute: completed ? '/welcome' : '/onboarding',
-    };
-  }
-
-  const now = new Date().toISOString();
-  await firestoreService.setUserDoc('users', params.uid, params.uid, {
-    uid: params.uid,
-    email: params.email,
-    fullName: params.displayName || 'Shinobi Student',
-    photoURL: params.photoURL || null,
-    onboardingCompleted: false,
-    profileCreatedAt: now,
-    profileUpdatedAt: now,
-  });
-
-  return { isNewProfile: true, nextRoute: '/onboarding' };
+  if (!initializeFirebaseAuth()) return { isNewProfile: true, nextRoute: '/onboarding' };
+  const { resolveAuthenticatedHomeRoute } = await import('./studentProfileService');
+  const route = await resolveAuthenticatedHomeRoute(params.uid);
+  if (route === '/retry') throw new Error('Cannot load this profile yet. Check your connection and retry.');
+  return { isNewProfile: route === '/onboarding', nextRoute: route };
 }
 
 export async function signInWithGoogleWeb(): Promise<GoogleSignInOutcome> {

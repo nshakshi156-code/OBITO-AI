@@ -195,7 +195,7 @@ export async function generateChuninExamQuestions(params: {
 
     const jsonMatch = res.reply.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
-      const parsed = JSON.parse(jsonMatch[0]) as Array<Partial<FocusCheckpointQuestion>>;
+      const parsed = JSON.parse(jsonMatch[0]) as Partial<FocusCheckpointQuestion>[];
       const seenPrompts = new Set<string>();
       const valid: FocusCheckpointQuestion[] = [];
 

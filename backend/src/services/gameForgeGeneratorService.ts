@@ -1,3 +1,4 @@
+import { forgeStore } from './forgeStore';
 import crypto from 'crypto';
 
 import { generateAiResponse } from './aiProviderService';
@@ -39,17 +40,6 @@ export interface GeneratedGame {
   questions: GameQuestion[];
   sourceMode: 'ai' | 'grounded-fallback';
   createdAt: string;
-}
-
-const memoryGames = new Map<string, GeneratedGame[]>();
-
-function getUserGames(userId: string): GeneratedGame[] {
-  let list = memoryGames.get(userId);
-  if (!list) {
-    list = [];
-    memoryGames.set(userId, list);
-  }
-  return list;
 }
 
 function extractSentencesWithChapter(chapters: GameForgeChapter[]) {
@@ -227,7 +217,7 @@ export async function generateGameFromDocument(params: {
     const raw = aiRes ?? '';
     const jsonMatch = raw.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
-      const parsed = JSON.parse(jsonMatch[0]) as Array<Record<string, unknown>>;
+      const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>[];
       if (Array.isArray(parsed) && parsed.length > 0) {
         questions = parsed.slice(0, params.questionCount).map((item, idx) => ({
           id: `q-${idx + 1}`,
@@ -275,25 +265,14 @@ export async function generateGameFromDocument(params: {
   return game;
 }
 
-export function saveGeneratedGame(game: GeneratedGame): GeneratedGame {
-  const list = getUserGames(game.userId);
-  const existingIdx = list.findIndex((g) => g.id === game.id);
-  if (existingIdx >= 0) {
-    list[existingIdx] = game;
-  } else {
-    list.unshift(game);
-  }
-  return game;
+export function saveGeneratedGame(game: GeneratedGame) {
+  return forgeStore<GeneratedGame>(game.userId, 'games').put(game);
 }
 
-export function listSavedGames(userId: string): GeneratedGame[] {
-  return [...getUserGames(userId)];
+export function listSavedGames(uid: string) {
+  return forgeStore<GeneratedGame>(uid, 'games').list();
 }
 
-export function deleteSavedGame(userId: string, gameId: string): boolean {
-  const list = getUserGames(userId);
-  const idx = list.findIndex((g) => g.id === gameId);
-  if (idx === -1) return false;
-  list.splice(idx, 1);
-  return true;
+export function deleteSavedGame(uid: string, id: string) {
+  return forgeStore<GeneratedGame>(uid, 'games').remove(id);
 }

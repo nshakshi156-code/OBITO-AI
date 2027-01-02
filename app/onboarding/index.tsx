@@ -37,7 +37,8 @@ import {
 import { ACCENT_PRESETS, KAMUI_NIGHTFALL, THEME, type AccentPresetKey } from '@/constants/theme';
 import { useVisualPreferencesStore } from '@/stores/useVisualPreferencesStore';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
-import { getSignupDraft } from '@/services/firebase/firebaseAuth';
+import { loadPersistedSession } from '@/services/firebase/nativeSessionPersistence';
+import { clearSignupDraft, getSignupDraft } from '@/services/firebase/firebaseAuth';
 import { validateUsernameFormat } from '@/services/firebase/identityContracts';
 import {
   pickProfileImage,
@@ -116,6 +117,19 @@ export default function OnboardingScreen() {
   const [errorTitle, setErrorTitle] = useState('Selection Required');
   const [saving, setSaving] = useState(false);
 
+  const touched = React.useRef(false);
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || isEditMode || draft || usernameLocked) return;
+    let active = true;
+    void loadPersistedSession(uid).then(saved => {
+      if (!active || touched.current || saved?.uid !== uid || saved.onboardingCompleted) return;
+      if (saved.fullName) setFullName(saved.fullName);
+      if (saved.username) setUsername(saved.username);
+    });
+    return () => { active = false; };
+  }, [user?.uid, isEditMode, draft, usernameLocked]);
+
   // Resume incomplete profile if already partially saved
   useEffect(() => {
     let mounted = true;
@@ -174,6 +188,7 @@ export default function OnboardingScreen() {
   }, [username, usernameLocked]);
 
   const handleUsernameInput = (val: string) => {
+    touched.current = true;
     setUsername(val);
     const trimmed = val.trim();
     if (!trimmed) {
@@ -305,7 +320,7 @@ export default function OnboardingScreen() {
 
       const result = await completeStudentOnboardingApi({
         fullName: fullName.trim() || student.fullName || 'Shinobi Student',
-        displayName: draft && user?.displayName ? user.displayName : fullName.trim() || student.fullName || 'Shinobi Student',
+        displayName: ((!isEditMode && user?.displayName) || fullName.trim() || student.fullName || 'Shinobi Student').slice(0, 80),
         classGrade: educationLevel || 'Grade 10',
         preferredLanguage: preferredLanguage || 'English',
         username: !usernameLocked && username.trim() ? username.trim() : undefined,
@@ -317,6 +332,7 @@ export default function OnboardingScreen() {
         photoURL: finalPhotoUrl,
       });
 
+      clearSignupDraft(result.studentProfile.uid);
       try {
         await Promise.race([
           saveOnboarding({
@@ -453,7 +469,8 @@ export default function OnboardingScreen() {
                 <Text style={styles.summaryLabel}>FULL NAME *</Text>
                 <TextInput
                   value={fullName}
-                  onChangeText={setFullName}
+                  maxLength={120}
+                  onChangeText={value => { touched.current = true; setFullName(value); }}
                   placeholder="Enter your full name"
                   placeholderTextColor={THEME.colors.textMuted}
                   style={{

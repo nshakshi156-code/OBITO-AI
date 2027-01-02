@@ -162,7 +162,7 @@ describe('SHINOBI AUTONOMOUS COMMAND — PHASE 16 GEMINI AI MIGRATION (MOCKED PR
       const ov = await fetch(`${srv.baseUrl}/api/owner/command-centre/overview`, {
         headers: { Authorization: 'Bearer valid-owner-token' },
       });
-      const ovBody = (await ov.json()) as { agents: Array<{ id: string }> };
+      const ovBody = (await ov.json()) as { agents: { id: string }[] };
       assert.ok(ovBody.agents.some((a) => a.id === 'gemini-ai'));
     } finally {
       await srv.close();

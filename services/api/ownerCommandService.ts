@@ -55,7 +55,7 @@ export interface CommandCentreOverview {
     totalInspections: number;
     localAndroidSdkAvailable: boolean;
   };
-  incidents: Array<{
+  incidents: {
     incidentId: string;
     category: string;
     severity: string;
@@ -65,8 +65,8 @@ export interface CommandCentreOverview {
     summary: string;
     source: string;
     lastDetectedAt: string;
-  }>;
-  approvals: Array<{
+  }[];
+  approvals: {
     approvalId: string;
     incidentId: string;
     riskLevel: string;
@@ -74,43 +74,43 @@ export interface CommandCentreOverview {
     status: string;
     securityReview: string;
     rollbackPlan: string;
-  }>;
-  securityFindings: Array<{
+  }[];
+  securityFindings: {
     findingId: string;
     severity: string;
     category: string;
     affectedComponent: string;
     evidence: string;
     verificationStatus: string;
-  }>;
-  performanceAnomalies: Array<{
+  }[];
+  performanceAnomalies: {
     anomalyId: string;
     type: string;
     severity: string;
     component: string;
     summary: string;
     frequency: number;
-  }>;
-  uiFindings: Array<{
+  }[];
+  uiFindings: {
     findingId: string;
     module: string;
     severity: string;
     category: string;
     summary: string;
-  }>;
-  buildFailures: Array<{
+  }[];
+  buildFailures: {
     failureId: string;
     category: string;
     severity: string;
     summary: string;
-  }>;
-  auditLog: Array<{
+  }[];
+  auditLog: {
     eventId: string;
     action: string;
     route: string;
     timestampIso: string;
     reason?: string;
-  }>;
+  }[];
   settings: {
     autonomyLevel: string;
     monitoringIntervalMs: number;

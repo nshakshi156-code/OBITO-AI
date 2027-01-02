@@ -1,6 +1,6 @@
 import '../global.css';
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import {
   Exo2_400Regular,
   Exo2_500Medium,
@@ -20,34 +20,25 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { ObitoSplashOverlay } from '@/components/animations';
 import { AppErrorBoundary } from '@/components/common/AppErrorBoundary';
 import { GlobalCompanionHost } from '@/components/companion/GlobalCompanionHost';
 import { THEME } from '@/constants/theme';
-import { FirebaseAuthProvider, useFirebaseAuth } from '@/services/firebase/AuthProvider';
+import { FirebaseAuthProvider } from '@/services/firebase/AuthProvider';
 import { useOfflineStore } from '@/stores/useOfflineStore';
 
-function RootSplashGate({
-  splashVisible,
-  onFinish,
-}: {
-  splashVisible: boolean;
-  onFinish: () => void;
-}) {
-  const { status } = useFirebaseAuth();
-  if (!splashVisible) return null;
-  return <ObitoSplashOverlay loading={status === 'loading'} onFinish={onFinish} />;
-}
-
 export default function RootLayout() {
-  const [splashVisible, setSplashVisible] = useState(true);
+  const [fontTimeout, setFontTimeout] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setFontTimeout(true), 3500);
+    return () => clearTimeout(timer);
+  }, []);
   const initConnectivity = useOfflineStore((s) => s.initConnectivity);
 
   useEffect(() => {
     const cleanup = initConnectivity();
     return cleanup;
   }, [initConnectivity]);
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Orbitron_700Bold,
     Orbitron_800ExtraBold,
     Rajdhani_600SemiBold,
@@ -58,10 +49,10 @@ export default function RootLayout() {
     Exo2_700Bold,
   });
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontError && !fontTimeout) {
     return (
-      <View style={{ flex: 1, backgroundColor: THEME.colors.background }}>
-        <ObitoSplashOverlay loading onFinish={() => setSplashVisible(false)} />
+      <View style={{ flex: 1, backgroundColor: THEME.colors.background, justifyContent: "center" }}>
+        <ActivityIndicator size="large" color="#ef334e" />
       </View>
     );
   }
@@ -69,8 +60,8 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <FirebaseAuthProvider>
-        <AppErrorBoundary>
+      <AppErrorBoundary>
+        <FirebaseAuthProvider>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -112,12 +103,8 @@ export default function RootLayout() {
         {__DEV__ ? <Stack.Screen name="design-preview" /> : null}
         </Stack>
         <GlobalCompanionHost />
-        </AppErrorBoundary>
-        <RootSplashGate
-          splashVisible={splashVisible}
-          onFinish={() => setSplashVisible(false)}
-        />
-      </FirebaseAuthProvider>
+        </FirebaseAuthProvider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }

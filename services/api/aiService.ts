@@ -1,3 +1,6 @@
+import { getFirebaseIdToken } from '../firebase/firebaseAuth';
+import { tokenStorage } from '../storage/tokenStorage';
+import { API_BASE_URL, fetchWithTimeout } from '../api/network';
 import { apiRequest } from '@/services/api/client';
 import type { OnboardingData } from '@/services/auth/onboardingService';
 
@@ -88,8 +91,6 @@ export interface VisualLesson {
   steps: VisualLessonStep[];
 }
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000/api';
 
 export const aiService = {
   generateVisualLesson(payload: {
@@ -161,11 +162,13 @@ export const aiService = {
       } as unknown as Blob);
     }
 
-    const res = await fetch(`${API_BASE_URL}/ai/upload-document`, {
+    const token = (await getFirebaseIdToken()) ?? (await tokenStorage.getToken());
+    const res = await fetchWithTimeout(`${API_BASE_URL}/ai/upload-document`, {
       method: 'POST',
       credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: formData,
-    });
+    }, 60000);
 
     const data = (await res.json()) as {
       documentName?: string;

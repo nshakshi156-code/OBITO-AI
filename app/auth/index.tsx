@@ -24,7 +24,7 @@ import { ScreenContainer } from '@/components/common/ScreenContainer';
 import { FONT_FAMILIES as font } from '@/constants/theme';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
 import { loginWithEmail } from '@/services/firebase/firebaseAuth';
-import { signInWithGoogleWeb } from '@/services/firebase/googleAuth';
+import { signInWithGoogle, supportsGoogleSignIn } from '@/services/firebase/googlePlatform';
 import { resolveAuthenticatedHomeRoute } from '@/services/firebase/studentProfileService';
 
 type Method = 'google' | 'email';
@@ -153,7 +153,7 @@ export default function LoginScreen() {
         await loginWithEmail(email, password);
         setPassword('');
       } else {
-        const result = await signInWithGoogleWeb();
+        const result = await signInWithGoogle();
         if (result.status === 'signed_in')
           googleRoute.current = result.nextRoute ?? null;
         else {
@@ -401,7 +401,7 @@ export default function LoginScreen() {
                       )}
                     </LinearGradient>
                   </Pressable>
-                  {Platform.OS === 'web' && (
+                  {supportsGoogleSignIn() && (
                     <Pressable
                       accessibilityRole="button"
                       disabled={disabled}

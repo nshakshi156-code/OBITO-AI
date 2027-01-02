@@ -1,4 +1,3 @@
-import { Companion3DRenderer } from './Companion3DRenderer';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,6 +20,11 @@ import type {
   CompanionAnimationIntensity,
   CompanionAvatarVariant,
 } from '@/types/companion.types';
+
+const Companion3DRenderer = React.lazy(async () => {
+  const renderer = await import('./Companion3DRenderer');
+  return { default: renderer.Companion3DRenderer };
+});
 
 const HERO_ART = require('@/assets/images/welcome-hero.jpg');
 const LIVE_GIF = require('@/assets/images/obito-ai-live.gif');
@@ -130,12 +134,12 @@ export function CompanionAvatar({
       </Animated.View>
 
       {use3D && (
-        <Companion3DRenderer
+        <React.Suspense fallback={null}><Companion3DRenderer
           state={state}
           reducedMotion={reducedMotion}
           batterySaver={batterySaver}
           onReady={handleModelReady}
-        />
+        /></React.Suspense>
       )}
 
       {/* Layer 4: Cinematic top vignette & smooth lower mist fade into control dock */}

@@ -115,7 +115,7 @@ describe('FIREBASE STAGE 3 CLOUD FIRESTORE Tests', () => {
     });
     assert.equal(listPage1.status, 200);
     const page1Body = (await listPage1.json()) as {
-      docs: Array<{ id: string }>;
+      docs: { id: string }[];
     };
     assert.equal(page1Body.docs.length, 1);
 
@@ -125,7 +125,7 @@ describe('FIREBASE STAGE 3 CLOUD FIRESTORE Tests', () => {
     });
     assert.equal(listPage2.status, 200);
     const page2Body = (await listPage2.json()) as {
-      docs: Array<{ id: string }>;
+      docs: { id: string }[];
     };
     assert.equal(page2Body.docs.length, 1);
     assert.notEqual(page2Body.docs[0].id, page1Body.docs[0].id);

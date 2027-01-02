@@ -33,7 +33,8 @@ export function useFocusProtection(sessionStatus: FocusSessionStatus) {
     supportsAppUsageDetection: false,
     supportsHardAppBlocking: false,
   });
-  const [protectionActive, setProtectionActive] = useState(false);
+  const protectionActive = sessionStatus === 'active' && permissionState.supportsAppUsageDetection &&
+    permissionState.usageStatsGranted;
   const [detectedAppPackage, setDetectedAppPackage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -49,7 +50,8 @@ export function useFocusProtection(sessionStatus: FocusSessionStatus) {
 
   useEffect(() => {
     void loadSelectedAppsOnDevice(DEFAULT_ENTERTAINMENT_APPS).then(setApps);
-    void refreshPermissions();
+    const initial = setTimeout(() => void refreshPermissions(), 0);
+    return () => clearTimeout(initial);
   }, [refreshPermissions]);
 
   // Re-check permissions when returning from Android Settings or background
@@ -64,17 +66,7 @@ export function useFocusProtection(sessionStatus: FocusSessionStatus) {
 
   // Activate protection ONLY during an active study session & when supported
   useEffect(() => {
-    const shouldBeActive =
-      sessionStatus === 'active' &&
-      permissionState.supportsAppUsageDetection &&
-      permissionState.usageStatsGranted;
-
-    setProtectionActive(shouldBeActive);
-    if (!shouldBeActive) {
-      setDetectedAppPackage(null);
-      return;
-    }
-
+    if (!protectionActive) return;
     const interval = setInterval(() => {
       void detectForegroundDistraction(apps).then((pkg) => {
         setDetectedAppPackage(pkg);
@@ -82,7 +74,7 @@ export function useFocusProtection(sessionStatus: FocusSessionStatus) {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [apps, permissionState.supportsAppUsageDetection, permissionState.usageStatsGranted, sessionStatus]);
+  }, [apps, protectionActive]);
 
   const toggleApp = useCallback((packageName: string) => {
     setApps((prev) => {
@@ -120,7 +112,7 @@ export function useFocusProtection(sessionStatus: FocusSessionStatus) {
     apps,
     permissionState,
     protectionActive,
-    detectedAppPackage,
+    detectedAppPackage: protectionActive ? detectedAppPackage : null,
     statusMessage,
     clearStatusMessage: () => setStatusMessage(null),
     toggleApp,

@@ -31,7 +31,7 @@ export interface FirebaseAdminStartupReport {
 }
 
 // ADC is opt-in for local development. Never auto-discover credentials in tests.
-function useDefaultCredentials(): boolean {
+function hasDefaultCredentials(): boolean {
   return process.env.NODE_ENV !== 'test' &&
     (process.env.FIREBASE_USE_ADC === 'true' || Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS));
 }
@@ -39,8 +39,8 @@ function useDefaultCredentials(): boolean {
 export function validateFirebaseAdminStartup(): FirebaseAdminStartupReport {
   const missingKeys: string[] = [];
   if (!env.firebase.projectId) missingKeys.push('FIREBASE_PROJECT_ID');
-  if (!useDefaultCredentials() && !env.firebase.clientEmail) missingKeys.push('FIREBASE_CLIENT_EMAIL');
-  if (!useDefaultCredentials() && !env.firebase.privateKeyConfigured) missingKeys.push('FIREBASE_PRIVATE_KEY');
+  if (!hasDefaultCredentials() && !env.firebase.clientEmail) missingKeys.push('FIREBASE_CLIENT_EMAIL');
+  if (!hasDefaultCredentials() && !env.firebase.privateKeyConfigured) missingKeys.push('FIREBASE_PRIVATE_KEY');
 
   const warnings: string[] = [];
   if (!env.firebase.storageBucket) {
@@ -71,7 +71,7 @@ const memoryUidMap = new Map<
 function initFirebaseAdminIfConfigured() {
   if (tokenVerifier) return;
   const privateKeyRaw = process.env.FIREBASE_PRIVATE_KEY || '';
-  if (!env.firebase.projectId || (!useDefaultCredentials() && (!env.firebase.clientEmail || !privateKeyRaw))) {
+  if (!env.firebase.projectId || (!hasDefaultCredentials() && (!env.firebase.clientEmail || !privateKeyRaw))) {
     return;
   }
 
@@ -79,7 +79,7 @@ function initFirebaseAdminIfConfigured() {
     if (!getApps().length) {
       initializeApp({
         projectId: env.firebase.projectId,
-        credential: useDefaultCredentials() ? applicationDefault() : cert({
+        credential: hasDefaultCredentials() ? applicationDefault() : cert({
           projectId: env.firebase.projectId,
           clientEmail: env.firebase.clientEmail,
           privateKey: privateKeyRaw.replace(/\\n/g, '\n'),
@@ -113,7 +113,7 @@ export function registerFirebaseTokenVerifier(verifier: IFirebaseTokenVerifier |
 export function getFirebaseAdminStatus(): FirebaseAdminStatus {
   const configured = Boolean(
     env.firebase.projectId &&
-      (useDefaultCredentials() || (env.firebase.clientEmail && env.firebase.privateKeyConfigured))
+      (hasDefaultCredentials() || (env.firebase.clientEmail && env.firebase.privateKeyConfigured))
   );
   return {
     configured,

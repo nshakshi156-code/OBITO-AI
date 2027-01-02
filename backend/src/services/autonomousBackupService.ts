@@ -40,12 +40,12 @@ export interface MigrationPlanReport {
   totalFiles: number;
   totalRecords: number;
   duplicateCount: number;
-  files: Array<{
+  files: {
     fileName: string;
     recordCount: number;
     validJson: boolean;
     duplicatesDetected: number;
-  }>;
+  }[];
   note: string;
 }
 

@@ -17,18 +17,18 @@ import {
 export interface SourceTableSnapshot {
   tableName: string;
   targetCollection: FirestoreCollectionName;
-  rows: Array<Record<string, unknown>>;
+  rows: Record<string, unknown>[];
 }
 
 export interface SourceDatabaseInventory {
   auditedAt: string;
   postgresReachable: boolean;
   postgresError?: string;
-  tables: Array<{
+  tables: {
     tableName: string;
     targetCollection: FirestoreCollectionName;
     rowCount: number;
-  }>;
+  }[];
   totalSourceRecords: number;
   duplicateIds: string[];
   incompleteRecords: number;
@@ -60,7 +60,7 @@ export interface MigrationReport {
   skippedConflicts: number;
   skippedDuplicates: number;
   failed: number;
-  errors: Array<{ collection: string; id: string; reason: string }>;
+  errors: { collection: string; id: string; reason: string }[];
   usersRequiringPasswordReset: string[];
 }
 
@@ -70,7 +70,7 @@ export interface FileMigrationResult {
   migrated: number;
   skippedDuplicates: number;
   failed: number;
-  errors: Array<{ path: string; reason: string }>;
+  errors: { path: string; reason: string }[];
 }
 
 export interface MigrationVerificationReport {
@@ -78,18 +78,18 @@ export interface MigrationVerificationReport {
   passed: boolean;
   mismatches: string[];
   leakedPasswordHashes: number;
-  collectionChecks: Array<{
+  collectionChecks: {
     collection: FirestoreCollectionName;
     expectedCount: number;
     verifiedCount: number;
-  }>;
+  }[];
 }
 
-export const POSTGRES_TO_FIRESTORE_TABLE_MAP: Array<{
+export const POSTGRES_TO_FIRESTORE_TABLE_MAP: {
   tableName: string;
   targetCollection: FirestoreCollectionName;
   ownerField: string;
-}> = [
+}[] = [
   { tableName: 'users', targetCollection: 'users', ownerField: 'id' },
   { tableName: 'profiles', targetCollection: 'userProfiles', ownerField: 'user_id' },
   { tableName: 'quest_progress', targetCollection: 'learningProgress', ownerField: 'user_id' },
@@ -293,7 +293,7 @@ export async function runDataMigration(
 
   const sourceCounts: Record<string, number> = {};
   const destinationCounts: Record<string, number> = {};
-  const errors: Array<{ collection: string; id: string; reason: string }> = [];
+  const errors: { collection: string; id: string; reason: string }[] = [];
   const usersRequiringPasswordReset: string[] = [];
   const seenKeys = new Set<string>();
 
@@ -387,7 +387,7 @@ export async function migrateLocalFilesToFirebaseStorage(
   let migrated = 0;
   let skippedDuplicates = 0;
   let failed = 0;
-  const errors: Array<{ path: string; reason: string }> = [];
+  const errors: { path: string; reason: string }[] = [];
 
   const entries = fs.readdirSync(sourceRoot, { withFileTypes: true });
   for (const entry of entries) {
@@ -458,11 +458,11 @@ export async function verifyMigrationIntegrity(
 ): Promise<MigrationVerificationReport> {
   const mismatches: string[] = [];
   let leakedPasswordHashes = 0;
-  const collectionChecks: Array<{
+  const collectionChecks: {
     collection: FirestoreCollectionName;
     expectedCount: number;
     verifiedCount: number;
-  }> = [];
+  }[] = [];
 
   for (const col of FIRESTORE_COLLECTIONS) {
     const matchingRows = snapshots

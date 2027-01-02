@@ -49,7 +49,7 @@ describe('SHINOBI AUTONOMOUS COMMAND — PHASE 12 PRIVATE OWNER COMMAND CENTRE',
       });
       assert.equal(ownerRes.status, 200);
       const body = (await ownerRes.json()) as {
-        agents: Array<{ id: string; health: string }>;
+        agents: { id: string; health: string }[];
         settings: { requireApprovalForSensitive: boolean; autonomyLevel: string };
         workflow: { totalAgents: number };
       };

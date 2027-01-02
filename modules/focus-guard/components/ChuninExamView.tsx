@@ -61,7 +61,7 @@ export function ChuninExamView({
       <GlassCard style={styles.card}>
         <LoadingAnimation />
         <Text style={styles.loadingText}>
-          Summoning 10 Chunin Exam questions for "{lessonTitle}"...
+          Summoning 10 Chunin Exam questions for “{lessonTitle}”...
         </Text>
       </GlassCard>
     );

@@ -1,3 +1,4 @@
+import { forgeStore } from './forgeStore';
 import crypto from 'crypto';
 import zlib from 'zlib';
 
@@ -24,17 +25,6 @@ export interface GameForgeDocument {
   previewText: string;
   chapters: GameForgeChapter[];
   createdAt: string;
-}
-
-const memoryDocs = new Map<string, GameForgeDocument[]>();
-
-function getUserDocs(userId: string): GameForgeDocument[] {
-  let list = memoryDocs.get(userId);
-  if (!list) {
-    list = [];
-    memoryDocs.set(userId, list);
-  }
-  return list;
 }
 
 /**
@@ -266,7 +256,7 @@ export function createGameForgeDocument(params: {
   fileType: GameForgeFileType;
   byteSize: number;
   rawText: string;
-}): GameForgeDocument {
+}): Promise<GameForgeDocument> {
   const text = params.rawText.trim();
   if (!text) {
     throw new Error('No readable text could be extracted from the provided study material.');
@@ -285,23 +275,17 @@ export function createGameForgeDocument(params: {
     chapters,
     createdAt: new Date().toISOString(),
   };
-  const list = getUserDocs(params.userId);
-  list.unshift(doc);
-  return doc;
+  return forgeStore<GameForgeDocument>(params.userId, 'documents').put(doc);
 }
 
-export function listGameForgeDocuments(userId: string): GameForgeDocument[] {
-  return [...getUserDocs(userId)];
+export function listGameForgeDocuments(uid: string) {
+  return forgeStore<GameForgeDocument>(uid, 'documents').list();
 }
 
-export function getGameForgeDocument(userId: string, docId: string): GameForgeDocument | null {
-  return getUserDocs(userId).find((d) => d.id === docId) ?? null;
+export function getGameForgeDocument(uid: string, id: string) {
+  return forgeStore<GameForgeDocument>(uid, 'documents').get(id);
 }
 
-export function deleteGameForgeDocument(userId: string, docId: string): boolean {
-  const list = getUserDocs(userId);
-  const idx = list.findIndex((d) => d.id === docId);
-  if (idx === -1) return false;
-  list.splice(idx, 1);
-  return true;
+export function deleteGameForgeDocument(uid: string, id: string) {
+  return forgeStore<GameForgeDocument>(uid, 'documents').remove(id);
 }

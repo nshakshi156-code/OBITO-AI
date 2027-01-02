@@ -44,8 +44,8 @@ describe('SHINOBI GAME FORGE — PHASE 2 AI GAME GENERATOR', () => {
     }
   });
 
-  it('saves, lists, and deletes games isolated per user', () => {
-    const game = saveGeneratedGame({
+  it('saves, lists, and deletes games isolated per user', async () => {
+    const game = await saveGeneratedGame({
       id: 'gfg-test-1',
       userId: 'student-1',
       documentId: 'gf-1',
@@ -58,9 +58,9 @@ describe('SHINOBI GAME FORGE — PHASE 2 AI GAME GENERATOR', () => {
       sourceMode: 'grounded-fallback',
       createdAt: new Date().toISOString(),
     });
-    assert.equal(listSavedGames('student-1').length, 1);
-    assert.equal(listSavedGames('student-2').length, 0);
-    assert.equal(deleteSavedGame('student-2', game.id), false);
-    assert.equal(deleteSavedGame('student-1', game.id), true);
+    assert.equal((await listSavedGames('student-1')).length, 1);
+    assert.equal((await listSavedGames('student-2')).length, 0);
+    assert.equal(await deleteSavedGame('student-2', game.id), false);
+    assert.equal(await deleteSavedGame('student-1', game.id), true);
   });
 });

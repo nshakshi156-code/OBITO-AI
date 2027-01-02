@@ -33,8 +33,8 @@ export interface UiInspectionRecord {
   note: string;
 }
 
-export function scanTsxForUiIssues(source: string, file: string, moduleName = 'unknown'): Array<Omit<UiFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt'>> {
-  const findings: Array<Omit<UiFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt'>> = [];
+export function scanTsxForUiIssues(source: string, file: string, moduleName = 'unknown'): Omit<UiFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt'>[] {
+  const findings: Omit<UiFinding, 'findingId' | 'fingerprint' | 'relatedTaskId' | 'detectedAt'>[] = [];
   const lines = source.split(/\r?\n/);
 
   for (let i = 0; i < lines.length; i++) {
@@ -177,7 +177,7 @@ export class UiInspectorService {
     return finding;
   }
 
-  inspectFiles(entries: Array<{ file: string; module: string; source: string }>): UiInspectionRecord {
+  inspectFiles(entries: { file: string; module: string; source: string }[]): UiInspectionRecord {
     let created = 0;
     for (const entry of entries) {
       const detected = scanTsxForUiIssues(entry.source, entry.file, entry.module);

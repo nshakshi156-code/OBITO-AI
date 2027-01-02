@@ -35,21 +35,13 @@ export function useFocusSession(uid: string | null) {
   }, [uid]);
 
   useEffect(() => {
-    void refreshHistory();
+    const initial = setTimeout(() => void refreshHistory(), 0);
+    return () => clearTimeout(initial);
   }, [refreshHistory]);
 
   // Recalculate elapsed time from wall-clock timestamps every second while active
   useEffect(() => {
-    if (!activeSession) {
-      setElapsedSeconds(0);
-      return;
-    }
-    setElapsedSeconds(computeElapsedSeconds(activeSession));
-
-    if (activeSession.status !== 'active') {
-      return;
-    }
-
+    if (activeSession?.status !== 'active') return;
     const timer = setInterval(() => {
       setElapsedSeconds(computeElapsedSeconds(activeSession));
     }, 1000);

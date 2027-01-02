@@ -111,7 +111,7 @@ describe('SHINOBI FOCUS GUARD Phase 7 — Firebase & Obito AI Integration Tests'
       headers: { Authorization: 'Bearer fg7A.firebase.jwt' },
     });
     assert.equal(listARes.status, 200);
-    const listABody = (await listARes.json()) as { sessions: Array<{ sessionId: string }> };
+    const listABody = (await listARes.json()) as { sessions: { sessionId: string }[] };
     assert.ok(listABody.sessions.some((s) => s.sessionId === 'fg_p7_sess_1'));
 
     // User B does NOT see User A's session
@@ -119,7 +119,7 @@ describe('SHINOBI FOCUS GUARD Phase 7 — Firebase & Obito AI Integration Tests'
       headers: { Authorization: 'Bearer fg7B.firebase.jwt' },
     });
     assert.equal(listBRes.status, 200);
-    const listBBody = (await listBRes.json()) as { sessions: Array<{ sessionId: string }> };
+    const listBBody = (await listBRes.json()) as { sessions: { sessionId: string }[] };
     assert.equal(listBBody.sessions.length, 0);
   });
 

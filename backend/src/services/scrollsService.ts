@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 
 import { VERIFIED_CURRICULUM_ENTRIES } from '../data/curriculumCatalog';
-import { AiProviderError, generateAiResponse } from './aiProviderService';
+import { AiProviderError, generateAiResponse, getAiStatus } from './aiProviderService';
 
 export interface ScrollNote {
   id: string;
@@ -312,7 +312,8 @@ export async function generateSummary(
     revision_notes: 'Create rapid revision notes suitable for last-minute review.',
   };
 
-  const content = await generateAiResponse({
+  const content = !getAiStatus().configured ? 'Source highlights (AI unavailable)\n' +
+    source.sourceText.split(/(?<=[.!?])\s+|\n+/).filter(Boolean).slice(0, params.summaryType === 'detailed' ? 10 : 4).join('\n').slice(0, 2500) : await generateAiResponse({
     message: `${typeInstructions[params.summaryType]} Base your output strictly on the provided source material.`,
     mode: params.summaryType === 'detailed' ? 'detailed' : 'revision',
     language: params.language,
@@ -350,7 +351,12 @@ export async function generateFlashcards(
 ): Promise<ScrollFlashcard[]> {
   const source = resolveGroundedSource(ownerKey, params);
 
-  const raw = await generateAiResponse({
+  const raw = !getAiStatus().configured ? JSON.stringify(
+    source.sourceText.split(/(?<=[.!?])\s+|\n+/).map(line => line.trim()).filter(Boolean).slice(0, 4).map(line => {
+      const answer = line.match(/[\p{L}\p{N}]{4,}/gu)?.sort((a, b) => b.length - a.length)[0] || line;
+      return { question: 'Recall (AI unavailable) — ' + line.replace(answer, '____'), answer, difficulty: 'medium' };
+    })
+  ) : await generateAiResponse({
     message:
       'Generate 4 study flashcards strictly from the provided source. Respond with VALID JSON ONLY as an array of objects: [{"question":"...","answer":"...","difficulty":"easy"|"medium"|"difficult"}].',
     mode: 'revision',

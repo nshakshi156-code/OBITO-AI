@@ -1,11 +1,10 @@
+import { API_BASE_URL, fetchWithTimeout } from '../api/network';
 import { Platform } from 'react-native';
 
 import { apiRequest } from '@/services/api/client';
 import { firebaseAuthService } from '@/services/firebase/authService';
 import { tokenStorage } from '@/services/storage/tokenStorage';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000/api';
 
 export type GameForgeFileType = 'pdf' | 'docx' | 'pptx' | 'txt' | 'paste';
 export type GameType =
@@ -98,7 +97,7 @@ export const gameForgeApi = {
     if (Platform.OS === 'web' && asset.file) {
       formData.append('file', asset.file, asset.name);
     } else if (Platform.OS === 'web') {
-      const resp = await fetch(asset.uri);
+      const resp = await fetchWithTimeout(asset.uri, {});
       const blob = await resp.blob();
       formData.append('file', blob, asset.name);
     } else {
@@ -112,12 +111,12 @@ export const gameForgeApi = {
     const firebaseToken = await firebaseAuthService.getIdToken();
     const authToken = firebaseToken ?? (await tokenStorage.getToken());
 
-    const response = await fetch(`${API_BASE_URL}/game-forge/upload`, {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/game-forge/upload`, {
       method: 'POST',
       body: formData,
       credentials: 'include',
       headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-    });
+    }, 60000);
     const payload = (await response.json().catch(() => ({}))) as {
       document?: GameForgeDocument;
       error?: string;

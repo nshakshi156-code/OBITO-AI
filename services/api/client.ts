@@ -1,8 +1,7 @@
+import { API_BASE_URL } from '../api/network';
 import { firebaseAuthService } from '../firebase/authService';
 import { tokenStorage } from '../storage/tokenStorage';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000/api';
 
 export class ApiError extends Error {
   status: number;

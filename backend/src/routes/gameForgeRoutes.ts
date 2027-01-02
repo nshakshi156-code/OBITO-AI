@@ -29,6 +29,13 @@ import {
 } from '../services/gameForgeBattleService';
 
 const router = Router();
+function storage(handler: (req: Request, res: Response) => Promise<void>) {
+  return (req: Request, res: Response) => {
+    void handler(req, res).catch(() => {
+      if (!res.headersSent) res.status(503).json({ error: 'Game Forge storage unavailable. Retry shortly.' });
+    });
+  };
+}
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB cap
@@ -44,7 +51,7 @@ function resolveUserId(req: Request): string {
   return authReq.auth?.firebaseUid || authReq.auth?.user?.id || 'local-student';
 }
 
-router.post('/upload', upload.single('file'), async (req: Request, res: Response) => {
+router.post('/upload', upload.single('file'), storage(async (req, res) => {
   try {
     const file = req.file;
     if (!file) {
@@ -56,7 +63,7 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       typeof req.body?.title === 'string' && req.body.title.trim()
         ? req.body.title.trim()
         : file.originalname.replace(/\.[^.]+$/, '');
-    const doc = createGameForgeDocument({
+    const doc = await createGameForgeDocument({
       userId: resolveUserId(req),
       title,
       fileName: file.originalname,
@@ -70,16 +77,16 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       error: err instanceof Error ? err.message : 'Failed to extract study material.',
     });
   }
-});
+}));
 
-router.post('/paste', (req: Request, res: Response) => {
+router.post('/paste', storage(async (req, res) => {
   const parsed = pasteSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid notes payload.' });
     return;
   }
   try {
-    const doc = createGameForgeDocument({
+    const doc = await createGameForgeDocument({
       userId: resolveUserId(req),
       title: parsed.data.title ?? 'Pasted Study Notes',
       fileName: 'pasted-notes.txt',
@@ -93,30 +100,30 @@ router.post('/paste', (req: Request, res: Response) => {
       error: err instanceof Error ? err.message : 'Failed to process pasted notes.',
     });
   }
-});
+}));
 
-router.get('/documents', (req: Request, res: Response) => {
-  const docs = listGameForgeDocuments(resolveUserId(req));
+router.get('/documents', storage(async (req, res) => {
+  const docs = await listGameForgeDocuments(resolveUserId(req));
   res.json({ documents: docs });
-});
+}));
 
-router.get('/documents/:id', (req: Request, res: Response) => {
-  const doc = getGameForgeDocument(resolveUserId(req), req.params.id);
+router.get('/documents/:id', storage(async (req, res) => {
+  const doc = await getGameForgeDocument(resolveUserId(req), req.params.id);
   if (!doc) {
     res.status(404).json({ error: 'Study document not found.' });
     return;
   }
   res.json({ document: doc });
-});
+}));
 
-router.delete('/documents/:id', (req: Request, res: Response) => {
-  const removed = deleteGameForgeDocument(resolveUserId(req), req.params.id);
+router.delete('/documents/:id', storage(async (req, res) => {
+  const removed = await deleteGameForgeDocument(resolveUserId(req), req.params.id);
   if (!removed) {
     res.status(404).json({ error: 'Study document not found.' });
     return;
   }
   res.json({ deleted: true, id: req.params.id });
-});
+}));
 
 const generateSchema = z.object({
   documentId: z.string().min(1),
@@ -136,14 +143,14 @@ const generateSchema = z.object({
   questionCount: z.number().int().min(1).max(20).default(5),
 });
 
-router.post('/generate', async (req: Request, res: Response) => {
+router.post('/generate', storage(async (req, res) => {
   const parsed = generateSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid generation request.' });
     return;
   }
   const userId = resolveUserId(req);
-  const doc = getGameForgeDocument(userId, parsed.data.documentId);
+  const doc = await getGameForgeDocument(userId, parsed.data.documentId);
   if (!doc) {
     res.status(404).json({ error: 'Source document not found. Upload it first.' });
     return;
@@ -164,30 +171,30 @@ router.post('/generate', async (req: Request, res: Response) => {
       error: err instanceof Error ? err.message : 'Game generation failed.',
     });
   }
-});
+}));
 
-router.get('/games', (req: Request, res: Response) => {
-  res.json({ games: listSavedGames(resolveUserId(req)) });
-});
+router.get('/games', storage(async (req, res) => {
+  res.json({ games: await listSavedGames(resolveUserId(req)) });
+}));
 
-router.post('/games', (req: Request, res: Response) => {
+router.post('/games', storage(async (req, res) => {
   const body = req.body as { game?: GeneratedGame };
-  if (!body?.game?.id || !Array.isArray(body.game.questions)) {
+  if (typeof body?.game?.id !== 'string' || !body.game.id || !Array.isArray(body.game.questions)) {
     res.status(400).json({ error: 'Invalid game payload.' });
     return;
   }
-  const saved = saveGeneratedGame({ ...body.game, userId: resolveUserId(req) });
+  const saved = await saveGeneratedGame({ ...body.game, createdAt: new Date().toISOString(), userId: resolveUserId(req) });
   res.status(201).json({ game: saved });
-});
+}));
 
-router.delete('/games/:id', (req: Request, res: Response) => {
-  const deleted = deleteSavedGame(resolveUserId(req), req.params.id);
+router.delete('/games/:id', storage(async (req, res) => {
+  const deleted = await deleteSavedGame(resolveUserId(req), req.params.id);
   if (!deleted) {
     res.status(404).json({ error: 'Saved game not found.' });
     return;
   }
   res.json({ deleted: true, id: req.params.id });
-});
+}));
 
 const createBattleSchema = z.object({
   documentId: z.string().min(1),
@@ -196,14 +203,14 @@ const createBattleSchema = z.object({
   questionCount: z.number().int().min(1).max(10).default(5),
 });
 
-router.post('/battles', async (req: Request, res: Response) => {
+router.post('/battles', storage(async (req, res) => {
   const parsed = createBattleSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid battle payload.' });
     return;
   }
   const userId = resolveUserId(req);
-  const doc = getGameForgeDocument(userId, parsed.data.documentId);
+  const doc = await getGameForgeDocument(userId, parsed.data.documentId);
   if (!doc) {
     res.status(404).json({ error: 'Upload a study document first to create a battle.' });
     return;
@@ -229,7 +236,7 @@ router.post('/battles', async (req: Request, res: Response) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create battle.' });
   }
-});
+}));
 
 router.post('/battles/join', (req: Request, res: Response) => {
   const { roomCode, displayName } = req.body as { roomCode?: string; displayName?: string };

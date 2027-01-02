@@ -29,7 +29,7 @@ export function CheckpointCard({
       </View>
       <Text style={styles.subtitle}>
         Powered by Sharingan AI. Answer {questionsPlanned} lesson-based questions (MCQ &
-        short-answer) from "{lessonTitle}" to unlock your planned break.
+        short-answer) from “{lessonTitle}” to unlock your planned break.
       </Text>
 
       <View style={styles.statsRow}>
