@@ -153,7 +153,7 @@ export async function fetchStudentProfile(token?: string): Promise<StudentProfil
         ? raw.learningGoals.filter((item): item is string => typeof item === 'string')
         : [],
       photoURL: typeof raw.photoURL === 'string' ? raw.photoURL : null,
-      onboardingCompleted: Boolean(raw.onboardingCompleted),
+      onboardingCompleted: raw.onboardingCompleted === true,
       profileCreatedAt: typeof raw.profileCreatedAt === 'string' ? raw.profileCreatedAt : now,
       profileUpdatedAt: typeof raw.profileUpdatedAt === 'string' ? raw.profileUpdatedAt : now,
     };
@@ -418,16 +418,40 @@ export async function resolveAuthenticatedHomeRoute(
     return completed;
   };
 
-  let retrievalFailed = false;
-  try {
-    if (uid && firestoreService.isReady()) {
+  const currentUid = uid ?? getCurrentFirebaseUser()?.uid;
+  if (!currentUid) return '/retry';
+  const isCurrent = () => getCurrentFirebaseUser()?.uid === currentUid;
+  if (!isCurrent()) return '/retry';
+
+  type RestoredProfile = Parameters<typeof applyProfileToStore>[0];
+  const restore = async (profile: RestoredProfile): Promise<'/welcome' | '/retry'> => {
+    if (!isCurrent()) return '/retry';
+    applyProfileToStore(profile);
+    await savePersistedSession({
+      uid: currentUid,
+      email: getCurrentFirebaseUser()?.email ?? null,
+      displayName: profile.displayName ?? null,
+      fullName: profile.fullName,
+      username: profile.normalizedUsername || profile.username,
+      photoURL: profile.photoURL,
+      onboardingCompleted: true,
+      updatedAt: new Date().toISOString(),
+    });
+    return isCurrent() ? '/welcome' : '/retry';
+  };
+
+  // A Firebase account document can exist before a student profile is synced.
+  // Never overwrite a completed session with that partial document.
+  let lookupFailed = false;
+  if (firestoreService.isReady()) {
+    try {
       const doc = await withTimeout(
-        firestoreService.getUserDoc<Record<string, unknown>>('users', uid),
-        3000,
-        null
+        firestoreService.getUserDoc<Record<string, unknown>>('users', currentUid),
+        3000
       );
-      if (doc) {
-        const completed = applyProfileToStore({
+      if (doc?.uid != null && doc.uid !== currentUid) return '/retry';
+      if (doc?.onboardingCompleted === true) {
+        return restore({
           fullName: typeof doc.fullName === 'string' ? doc.fullName : undefined,
           displayName: typeof doc.displayName === 'string' ? doc.displayName : undefined,
           username: typeof doc.username === 'string' ? doc.username : null,
@@ -440,54 +464,31 @@ export async function resolveAuthenticatedHomeRoute(
           preferredLanguage: typeof doc.preferredLanguage === 'string' ? doc.preferredLanguage : undefined,
           onboardingCompleted: doc.onboardingCompleted === true,
         });
-        await savePersistedSession({
-          uid,
-          email: getCurrentFirebaseUser()?.email ?? null,
-          displayName: typeof doc.displayName === 'string' ? doc.displayName : null,
-          fullName: typeof doc.fullName === 'string' ? doc.fullName : undefined,
-          username:
-            typeof doc.normalizedUsername === 'string'
-              ? doc.normalizedUsername
-              : typeof doc.username === 'string'
-                ? doc.username
-                : null,
-          photoURL: typeof doc.photoURL === 'string' ? doc.photoURL : null,
-          onboardingCompleted: completed,
-          updatedAt: new Date().toISOString(),
-        });
-        return completed ? '/welcome' : '/onboarding';
       }
+    } catch {
+      lookupFailed = true;
     }
+  }
 
-    const res = await fetchStudentProfile();
-    if (res.studentProfile) {
-      const completed = applyProfileToStore(res.studentProfile);
-      if (uid) {
-        await savePersistedSession({
-          uid,
-          email: getCurrentFirebaseUser()?.email ?? null,
-          displayName: res.studentProfile.displayName,
-          fullName: res.studentProfile.fullName,
-          username: res.studentProfile.normalizedUsername || res.studentProfile.username,
-          photoURL: res.studentProfile.photoURL,
-          onboardingCompleted: completed,
-          updatedAt: new Date().toISOString(),
-        });
-      }
-      return completed ? '/welcome' : '/onboarding';
+  if (!isCurrent()) return '/retry';
+  try {
+    const result = await withTimeout(fetchStudentProfile(), 12000);
+    const profile = result.studentProfile;
+    if (profile && profile.uid !== currentUid) return '/retry';
+    if (profile?.onboardingCompleted === true) return restore(profile);
+    if (result.onboardingCompleted !== false ||
+        !(profile === null || profile?.onboardingCompleted === false)) {
+      lookupFailed = true;
     }
   } catch {
-    retrievalFailed = true;
-    // Fall through to encrypted local session cache below
+    lookupFailed = true;
   }
 
-  if (uid) {
-    const cached = await loadPersistedSession(uid);
-    if (cached && cached.uid === uid && cached.onboardingCompleted) {
-      applyProfileToStore(cached);
-      return '/welcome';
-    }
+  const cached = await loadPersistedSession(currentUid);
+  if (!isCurrent()) return '/retry';
+  if (cached?.uid === currentUid && cached.onboardingCompleted === true) {
+    applyProfileToStore(cached);
+    return '/welcome';
   }
-  if (retrievalFailed) return '/retry';
-  return '/onboarding';
+  return lookupFailed ? '/retry' : '/onboarding';
 }
