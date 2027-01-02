@@ -1,4 +1,4 @@
-// Windows laptop test. Run from backend with the local API already running.
+// Windows laptop test. Run from backend with local Google ADC configured.
 // Only disposable, randomly named test records are created. No test login route in the app.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -21,8 +21,9 @@ for (const base of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, 
 const root = path.resolve(__dirname, '../..');
 const projectId = 'obito-ai--the-shinobi-academy';
 const serviceAccountId = 'firebase-adminsdk-fbsvc@' + projectId + '.iam.gserviceaccount.com';
-const url = 'http://localhost:8082';
-const api = 'http://localhost:4000/api';
+const url = 'http://127.0.0.1:8082';
+let backend, api;
+const failure = code => Object.assign(new Error(code),{code});
 const uid = 'obito-demo-' + randomUUID();
 const username = 'demo' + randomUUID().replaceAll('-', '').slice(0, 12);
 const email = uid + '@example.invalid';
@@ -60,20 +61,57 @@ async function onboarding(page) {
   await click('Continue');
   await click('Enter My Academy');
 }
+// Start the same Express app in an isolated process. The OS assigns a free loopback
+// port, so a stopped dev server or an IPv6-only localhost cannot break the probe.
+async function startTestApi() {
+  const child = [
+    "require('tsx/cjs');",
+    "const { createApp } = require('./src/app.ts');",
+    "const server = createApp().listen(0, '127.0.0.1', () => process.send(server.address().port));",
+    "process.once('disconnect', () => process.exit(0));",
+  ].join('\n');
+  backend = spawn(process.execPath, ['-e',child], {
+    cwd:path.join(root,'backend'),
+    env:{...process.env,FIREBASE_USE_ADC:'true',FIREBASE_PROJECT_ID:projectId,CORS_ORIGIN:url},
+    stdio:['ignore','ignore','ignore','ipc'],
+  });
+  const port = await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(failure('API_START_TIMEOUT')),45000);
+    backend.once('error',err=>{clearTimeout(timer);reject(err);});
+    backend.once('exit',()=>{clearTimeout(timer);reject(failure('API_START_FAILED'));});
+    backend.once('message',value=>{
+      clearTimeout(timer);
+      if(Number.isInteger(value) && value>0 && value<=65535) resolve(value);
+      else reject(failure('API_PORT_INVALID'));
+    });
+  });
+  api='http://127.0.0.1:'+port+'/api';
+  step('API health');
+  const response=await fetch(api+'/health',{signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok) throw failure('HEALTH_HTTP_'+response.status);
+  const health=await response.json();
+  if(health?.service!=='obito-ai-auth') throw failure('WRONG_SERVICE');
+  if(health.firebase?.projectId!==projectId) throw failure('API_PROJECT_MISMATCH');
+  if(!health.firebase.adapterReady) throw failure('ADMIN_NOT_READY');
+  console.log('PASS isolated backend health');
+}
+
 async function run() {
-  step('backend and Firebase project');
+  step('client Firebase project');
   check(!process.env.FIREBASE_AUTH_EMULATOR_HOST && !process.env.FIRESTORE_EMULATOR_HOST);
-  const health = await (await fetch(api+'/health', {signal:AbortSignal.timeout(5000)})).json();
-  check(health.service === 'obito-ai-auth' && health.firebase?.projectId === projectId && health.firebase.adapterReady);
   const env = dotenv.parse(fs.readFileSync(path.join(root,'.env')));
-  check(env.EXPO_PUBLIC_FIREBASE_PROJECT_ID === projectId && env.EXPO_PUBLIC_FIREBASE_API_KEY);
+  if(env.EXPO_PUBLIC_FIREBASE_PROJECT_ID !== projectId) throw failure('CLIENT_PROJECT_MISMATCH');
+  if(!env.EXPO_PUBLIC_FIREBASE_API_KEY) throw failure('CLIENT_CONFIG_MISSING');
+  step('isolated Express startup');
+  await startTestApi();
   const config = {projectId, apiKey:env.EXPO_PUBLIC_FIREBASE_API_KEY, appId:env.EXPO_PUBLIC_FIREBASE_APP_ID,
     authDomain:env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN};
   step('local browser tools');
   const lib = process.env.PATH.split(path.delimiter).filter(d=>path.basename(d)==='.bin').map(d=>path.resolve(d,'..','playwright-core'))
     .find(d=>fs.existsSync(path.join(d,'package.json')));
-  check(lib);
+  if(!lib) throw failure('PLAYWRIGHT_NOT_FOUND');
   const {chromium} = require(lib);
+  step('Firebase browser bundle');
   const esbuild = require(require.resolve('esbuild',{paths:[path.dirname(require.resolve('tsx'))]}));
   const bundle = esbuild.buildSync({write:false, bundle:true, format:'iife', platform:'browser',
     stdin:{resolveDir:root, contents:[
@@ -86,6 +124,7 @@ async function run() {
   const launch = () => chromium.launchPersistentContext(profile, {
     channel:'chrome',headless:false,viewport:{width:430,height:890},
   });
+  step('Chrome launch');
   browser = await launch();
   step('Expo web startup on port 8082');
   const net = require('node:net');
@@ -95,7 +134,7 @@ async function run() {
     port.listen(8082,()=>port.close(resolve));
   });
   expo = spawn(process.execPath,[path.join(root,'node_modules','expo','bin','cli'),'start','--web','--localhost','--port','8082'],
-    {cwd:root,env:{...process.env,CI:'1',EXPO_PUBLIC_API_URL:api},stdio:'ignore'});
+    {cwd:root,env:{...process.env,CI:'1',EXPO_PUBLIC_API_URL:api,EXPO_PUBLIC_FIREBASE_PROJECT_ID:projectId},stdio:'ignore'});
   await waitForExpo();
   const page = await browser.newPage();
   page.setDefaultTimeout(40000);
@@ -156,6 +195,7 @@ async function run() {
 async function cleanup(){
   if(browser) await browser.close().catch(()=>{});
   if(expo?.pid && expo.exitCode===null) expo.kill();
+  if(backend?.pid && backend.exitCode===null) backend.kill();
   if(created){
     const db=getFirestore(admin);
     const results = await Promise.allSettled([
@@ -176,7 +216,7 @@ async function cleanup(){
   fs.rmSync(temp,{recursive:true,force:true,maxRetries:4});
 }
 run().catch(error=>{
-  const code=String(error?.code||error?.name||'unknown');
+  const code=String(error?.cause?.code||error?.code||error?.name||'unknown');
   console.error('FAIL',stage,/^[a-zA-Z0-9_/-]{1,56}$/.test(code)?code:'unknown');
   process.exitCode=1;
 }).finally(cleanup).catch(()=>{console.error('Cleanup failed');process.exitCode=1;});
