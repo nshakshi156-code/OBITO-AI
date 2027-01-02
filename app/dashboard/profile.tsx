@@ -72,7 +72,7 @@ export default function ProfileScreen() {
         fullName: sp.fullName || state.student.fullName,
         displayName: sp.displayName || sp.fullName || state.student.displayName,
         username: sp.normalizedUsername || sp.username || state.student.username,
-        photoURL: sp.photoURL ?? state.student.photoURL,
+        photoURL: sp.photoURL,
         classGrade: sp.classGrade || state.student.classGrade,
         schoolName: sp.schoolName,
         educationBoard: sp.educationBoard,
@@ -98,7 +98,7 @@ export default function ProfileScreen() {
     };
   }, [syncStoreFromProfile]);
 
-  const currentPhotoUrl = profileDoc?.photoURL ?? student.photoURL ?? null;
+  const currentPhotoUrl = profileDoc ? profileDoc.photoURL : student.photoURL ?? null;
   const currentUsername = profileDoc?.normalizedUsername || profileDoc?.username || student.username || 'shinobi';
   const currentFullName = profileDoc?.fullName || student.fullName || 'Shinobi Student';
   const currentDisplayName = profileDoc?.displayName || student.displayName || currentFullName;
