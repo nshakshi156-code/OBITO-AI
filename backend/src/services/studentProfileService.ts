@@ -110,6 +110,10 @@ function createLiveFirestoreProfileStore(): IStudentProfileStore | null {
         ...doc,
         uid,
       };
+      // Optional fields may be absent on first save. Keep explicit nulls and empty arrays.
+      for (const key of Object.keys(payload)) {
+        if (payload[key] === undefined) delete payload[key];
+      }
       if (useServerTimestamp) {
         payload.profileUpdatedAt = FieldValue.serverTimestamp();
         if (!existingSnap.exists) {
