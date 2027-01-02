@@ -17,9 +17,7 @@ import type { FirebaseApp } from 'firebase/app';
 
 import { getFirebaseApp } from './firebaseApp';
 import type { FirebaseAuthUserSummary } from './firebaseTypes';
-import { firestoreService } from './firestoreService';
 import { validateUsernameFormat } from './identityContracts';
-import { claimOrChangeUsername } from './usernameService';
 
 let cachedAuth: Auth | null = null;
 let persistenceConfigured = false;
@@ -167,6 +165,12 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
   }
 }
 
+let signupDraft: { uid: string; fullName: string; username: string } | undefined;
+
+export function getSignupDraft(uid?: string) {
+  return uid && signupDraft?.uid === uid ? signupDraft : undefined;
+}
+
 export async function registerWithEmail(params: {
   fullName: string;
   displayName?: string;
@@ -205,30 +209,13 @@ export async function registerWithEmail(params: {
 
   try {
     const cred = await createUserWithEmailAndPassword(auth, emailCheck.normalized, params.password);
-    // Start independently of Firestore and username reservation.
+    // The authenticated onboarding endpoint owns profile writes and username claims.
+    signupDraft = { uid: cred.user.uid, fullName: params.fullName.trim(), username: usernameCheck.normalized };
     void ensureVerificationEmail(cred.user.uid).catch(() => undefined);
+    // A failed optional display name update must not turn a created login into a signup error.
     await updateProfile(cred.user, {
       displayName: params.displayName?.trim() || params.fullName.trim(),
-    });
-
-    // Create initial private user profile in Firestore (never storing passwords)
-    if (firestoreService.isReady()) {
-      const now = new Date().toISOString();
-      await firestoreService.setUserDoc('users', cred.user.uid, cred.user.uid, {
-        uid: cred.user.uid,
-        fullName: params.fullName.trim(),
-        displayName: params.displayName?.trim() || params.fullName.trim(),
-        email: emailCheck.normalized,
-        emailVerified: false,
-        profileCreatedAt: now,
-        profileUpdatedAt: now,
-      });
-    }
-
-    // Atomically reserve unique username via trusted backend transaction
-    const idToken = await cred.user.getIdToken();
-    await claimOrChangeUsername(usernameCheck.normalized, idToken);
-
+    }).catch(() => undefined);
     return mapFirebaseUser(cred.user)!;
   } catch (err) {
     throw new Error(mapFirebaseAuthError(err));
@@ -310,6 +297,7 @@ export async function signOutFirebase(): Promise<void> {
   if (!auth) return;
   const uid = auth.currentUser?.uid;
   await signOut(auth);
+  signupDraft = undefined;
   if (uid) verificationRequests.delete(uid);
 }
 
@@ -319,8 +307,9 @@ export async function refreshFirebaseAuthState(): Promise<FirebaseAuthUserSummar
   if (!user) return null;
   try {
     await user.reload();
+    if (user.emailVerified) await user.getIdToken(true);
     return mapFirebaseUser(auth.currentUser);
-  } catch {
-    return null;
+  } catch (err) {
+    throw new Error(mapFirebaseAuthError(err));
   }
 }
