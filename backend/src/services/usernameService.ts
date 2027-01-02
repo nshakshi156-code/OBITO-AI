@@ -262,7 +262,10 @@ export function resetUsernameMemoryStoreForTests(): void {
 
 function getStoreAdapter(): IUsernameStoreAdapter {
   if (customStoreAdapter) return customStoreAdapter;
-  return createLiveFirestoreAdapter() ?? fallbackMemoryAdapter;
+  const live = createLiveFirestoreAdapter();
+  if (live) return live;
+  if (process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return fallbackMemoryAdapter;
+  throw new UsernameServiceError('Profile storage is unavailable. Please retry later.', 503, 'PROFILE_STORAGE_UNAVAILABLE');
 }
 
 async function isTakenInPostgres(normalizedUsername: string, excludeUid?: string): Promise<boolean> {
@@ -377,6 +380,8 @@ export async function claimOrChangeUsername(params: {
       throw new UsernameServiceError('This username is already taken.', 409, 'USERNAME_TAKEN');
     }
 
+    // Firestore transactions require all reads before the first write.
+    const oldMapping = oldNormalized ? await tx.getUsernameMapping(oldNormalized) : null;
     await tx.setUsernameMapping(validation.normalized, {
       uid,
       createdAt: nowIso,
@@ -384,7 +389,6 @@ export async function claimOrChangeUsername(params: {
 
     // Release old username mapping only when owned by the same uid
     if (oldNormalized && oldNormalized !== validation.normalized) {
-      const oldMapping = await tx.getUsernameMapping(oldNormalized);
       if (oldMapping && oldMapping.uid === uid) {
         await tx.deleteUsernameMapping(oldNormalized);
       }
