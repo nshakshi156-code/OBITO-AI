@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  useAnimatedValue,
   Animated,
   Easing,
   StyleSheet,
@@ -22,7 +21,7 @@ export function AcademySky({
   still: boolean;
   count: number;
 }) {
-  const cycle = useAnimatedValue(0);
+  const [cycle] = React.useState(() => new Animated.Value(0));
   useEffect(() => {
     if (still) return;
     cycle.setValue(0);
@@ -157,7 +156,7 @@ export function AcademySky({
 }
 
 export function Halo({ still }: { still: boolean }) {
-  const spin = useAnimatedValue(0);
+  const [spin] = React.useState(() => new Animated.Value(0));
   useEffect(() => {
     if (still) return;
     spin.setValue(0);

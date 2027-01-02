@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  useAnimatedValue,
   Easing,
   KeyboardAvoidingView,
   Platform,
@@ -54,8 +53,8 @@ export default function LoginScreen() {
   const [leaving, setLeaving] = useState(false);
   const initiated = useRef(false);
   const googleRoute = useRef<Destination | null>(null);
-  const enter = useAnimatedValue(reduced ? 1 : 0);
-  const exit = useAnimatedValue(0);
+  const [enter] = React.useState(() => new Animated.Value(reduced ? 1 : 0));
+  const [exit] = React.useState(() => new Animated.Value(0));
   const still = !shouldAnimate || !focused;
   const size = Math.min(
     width * 0.52,
