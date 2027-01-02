@@ -37,6 +37,7 @@ import {
 import { ACCENT_PRESETS, KAMUI_NIGHTFALL, THEME, type AccentPresetKey } from '@/constants/theme';
 import { useVisualPreferencesStore } from '@/stores/useVisualPreferencesStore';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
+import { getSignupDraft } from '@/services/firebase/firebaseAuth';
 import { validateUsernameFormat } from '@/services/firebase/identityContracts';
 import {
   pickProfileImage,
@@ -67,11 +68,12 @@ export default function OnboardingScreen() {
   const saveOnboarding = useAppStore((s) => s.saveOnboarding);
 
   const [step, setStep] = useState(isEditMode ? 2 : 1);
+  const draft = isEditMode ? undefined : getSignupDraft(user?.uid);
   const [fullName, setFullName] = useState(
-    user?.displayName || (student.fullName !== 'Shinobi Student' ? student.fullName : '')
+    draft?.fullName || user?.displayName || (student.fullName !== 'Shinobi Student' ? student.fullName : '')
   );
   const [username, setUsername] = useState(
-    student.username && student.username !== 'shinobi' ? student.username : ''
+    draft?.username || (student.username && student.username !== 'shinobi' ? student.username : '')
   );
   const [usernameLocked, setUsernameLocked] = useState(false);
   const [usernameCheck, setUsernameCheck] = useState<{
@@ -121,7 +123,7 @@ export default function OnboardingScreen() {
       .then((res) => {
         if (!mounted || !res.studentProfile) return;
         const sp = res.studentProfile;
-        if (sp.fullName && sp.fullName !== 'Shinobi Student') setFullName(sp.fullName);
+        if (!draft && sp.fullName && sp.fullName !== 'Shinobi Student') setFullName(sp.fullName);
         if (sp.normalizedUsername || sp.username) {
           setUsername(sp.normalizedUsername || sp.username || '');
           setUsernameLocked(true);
@@ -139,7 +141,7 @@ export default function OnboardingScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [draft]);
 
   useEffect(() => {
     if (usernameLocked) return;
@@ -303,7 +305,7 @@ export default function OnboardingScreen() {
 
       const result = await completeStudentOnboardingApi({
         fullName: fullName.trim() || student.fullName || 'Shinobi Student',
-        displayName: fullName.trim() || student.fullName || 'Shinobi Student',
+        displayName: draft && user?.displayName ? user.displayName : fullName.trim() || student.fullName || 'Shinobi Student',
         classGrade: educationLevel || 'Grade 10',
         preferredLanguage: preferredLanguage || 'English',
         username: !usernameLocked && username.trim() ? username.trim() : undefined,
