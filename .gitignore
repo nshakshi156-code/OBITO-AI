@@ -90,3 +90,6 @@ user-profiles/
 # Blender backup files
 /character-studio/blender/backup_proxy/
 *.blend1
+
+# Local Game Forge documents and saved games
+.forge-data/
