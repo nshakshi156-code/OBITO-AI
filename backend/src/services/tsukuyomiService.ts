@@ -1,3 +1,4 @@
+import { shuffle } from '../data/practiceBank';
 import crypto from 'crypto';
 
 import { VERIFIED_CURRICULUM_ENTRIES } from '../data/curriculumCatalog';
@@ -261,7 +262,13 @@ export interface CreateTestInput {
   includeAiQuestions?: boolean;
 }
 
-export async function createTestSession(ownerKey: string, input: CreateTestInput) {
+// Keep generated boss answers private to the exam, never in the public question bank.
+const examCards = new WeakMap<TsukuyomiTestSession, TsukuyomiQuestion[]>();
+function cardsFor(test: TsukuyomiTestSession) {
+  return examCards.get(test) ?? questionStore;
+}
+
+export async function createTestSession(ownerKey: string, input: CreateTestInput, bossCards?: TsukuyomiQuestion[]) {
   const stats = getOwnerStats(ownerKey);
   const gradeFilter = input.grade && input.grade !== 'All' ? input.grade : undefined;
   const boardFilter = input.board && input.board !== 'All' ? input.board : undefined;
@@ -381,7 +388,10 @@ export async function createTestSession(ownerKey: string, input: CreateTestInput
     }
   }
 
-  const selected = poolQuestions.slice(0, desiredCount);
+  const recent = new Set(getOwnerTests(ownerKey).slice(0, 5).flatMap(t => t.questionIds));
+  const selected = bossCards ?? shuffle(poolQuestions)
+    .sort((a,b) => Number(recent.has(a.id)) - Number(recent.has(b.id)))
+    .slice(0, desiredCount);
   const now = new Date().toISOString();
   const test: TsukuyomiTestSession = {
     id: crypto.randomUUID(),
@@ -411,6 +421,7 @@ export async function createTestSession(ownerKey: string, input: CreateTestInput
     updatedAt: now,
   };
 
+  if (bossCards) examCards.set(test, bossCards);
   getOwnerTests(ownerKey).unshift(test);
 
   return {
@@ -423,7 +434,7 @@ export function getTestSession(ownerKey: string, testId: string) {
   const test = getOwnerTests(ownerKey).find((t) => t.id === testId);
   if (!test) return null;
   const questions = test.questionIds
-    .map((id) => questionStore.find((q) => q.id === id))
+    .map((id) => cardsFor(test).find((q) => q.id === id))
     .filter((q): q is TsukuyomiQuestion => Boolean(q));
 
   const includeSolution = test.status === 'submitted';
@@ -467,7 +478,7 @@ export function saveTestProgress(
   } | null = null;
 
   if (test.mode === 'practice' && patch.checkQuestionId) {
-    const q = questionStore.find((item) => item.id === patch.checkQuestionId);
+    const q = cardsFor(test).find((item) => item.id === patch.checkQuestionId);
     if (q) {
       const userAns = test.answers[q.id];
       instantFeedback = {
@@ -485,7 +496,7 @@ export function saveTestProgress(
     if (answeredIds.length > 0) {
       let correctSoFar = 0;
       for (const id of answeredIds) {
-        const q = questionStore.find((item) => item.id === id);
+        const q = cardsFor(test).find((item) => item.id === id);
         if (q && evaluateAnswer(q, test.answers[id])) correctSoFar += 1;
       }
       const pct = Math.round((correctSoFar / answeredIds.length) * 100);
@@ -503,7 +514,7 @@ export function saveTestProgress(
 
 export function buildAnalyticsReport(test: TsukuyomiTestSession): TestAnalyticsReport {
   const questions = test.questionIds
-    .map((id) => questionStore.find((q) => q.id === id))
+    .map((id) => cardsFor(test).find((q) => q.id === id))
     .filter((q): q is TsukuyomiQuestion => Boolean(q));
 
   let correctCount = 0;

@@ -8,6 +8,7 @@ import { THEME } from '@/constants/theme';
 import {
   ArcadeDifficulty,
   ArcadeGameDef,
+  type RoundItem,
   shinobiArcadeService,
 } from '@/services/api/shinobiArcadeService';
 
@@ -35,7 +36,9 @@ export function ArcadeGameRunner({
   const [elapsedSec, setElapsedSec] = useState(0);
 
   // Challenge mode state
-  const items = game.items ?? [];
+  const [count, setCount] = useState<10 | 50>(10);
+  const [items, setItems] = useState<RoundItem[]>([]);
+  const loadingRound = game.engine === 'challenge' && !items.length;
   const [qIdx, setQIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ correct: boolean; explanation: string } | null>(null);
@@ -53,12 +56,26 @@ export function ArcadeGameRunner({
   const [runKey, setRunKey] = useState(0);
 
   useEffect(() => {
-    if (paused || completedSummary) return;
+    if (game.engine !== 'challenge') return;
+    let active = true;
+    const start = setTimeout(() => {
+      shinobiArcadeService.getRound(game.id, count).then(data => {
+        if (!data.items?.length) throw new Error('No questions available. Tap Restart.');
+        if (active) setItems(data.items);
+      }).catch(() => {
+        if (active) setErrorText('Could not load questions. Check your connection and tap Restart.');
+      });
+    }, 40);
+    return () => { active = false; clearTimeout(start); };
+  }, [game.engine, game.id, runKey, count]);
+
+  useEffect(() => {
+    if (paused || completedSummary || loadingRound) return;
     const timer = setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [paused, completedSummary]);
+  }, [paused, completedSummary, loadingRound]);
 
   const submitResult = async (finalScore: number, maxScore: number) => {
     setErrorText(null);
@@ -87,6 +104,8 @@ export function ArcadeGameRunner({
   };
 
   const handleRestart = () => {
+    setErrorText(null);
+    setItems([]);
     setPaused(false);
     setElapsedSec(0);
     setQIdx(0);
@@ -114,7 +133,7 @@ export function ArcadeGameRunner({
     }
   };
 
-  const remaining = Math.max(0, game.timeLimitSeconds - elapsedSec);
+  const remaining = Math.max(0, (game.engine === 'challenge' ? Math.max(game.timeLimitSeconds, count * 20) : game.timeLimitSeconds) - elapsedSec);
 
   return (
     <GlowingCard style={styles.card}>
@@ -156,6 +175,22 @@ export function ArcadeGameRunner({
         ))}
       </View>
 
+      {game.engine === 'challenge' ? (
+        <View style={styles.ctrlRow}>
+          {([10, 50] as const).map(size => (
+            <Pressable key={size} accessibilityRole="button" accessibilityState={{selected: size === count}}
+              onPress={() => {
+                if (size === count) return;
+                setCount(size);
+                handleRestart();
+              }}
+              style={[styles.miniChip, size === count && styles.miniChipActive]}>
+              <Text style={styles.miniTxt}>{size} questions</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {/* Pause / Restart / Exit Controls */}
       <View style={styles.ctrlRow}>
         <Pressable onPress={() => setPaused((p) => !p)} style={styles.ctrlBtn}>
@@ -174,7 +209,9 @@ export function ArcadeGameRunner({
 
       {errorText ? <ErrorMessage message={errorText} /> : null}
 
-      {paused ? (
+      {loadingRound ? (
+        errorText ? null : <Text style={styles.qCount}>Preparing {count} questions…</Text>
+      ) : paused ? (
         <GlassCard style={styles.pauseBox}>
           <Text style={styles.pauseTitle}>GAME PAUSED</Text>
           <PrimaryButton title="Resume Game" onPress={() => setPaused(false)} />
@@ -205,7 +242,8 @@ export function ArcadeGameRunner({
           {game.engine === 'challenge' && items[qIdx] ? (
             <View style={{ gap: 10 }}>
               <Text style={styles.qCount}>
-                Round {qIdx + 1} of {items.length} • Score: {score}
+                Question {qIdx + 1} of {items.length} • Score: {score}
+                {items[qIdx].generated ? ' • Gemini' : ''}
               </Text>
               <Text style={styles.qPrompt}>{items[qIdx].prompt}</Text>
               {items[qIdx].options.map((opt) => (

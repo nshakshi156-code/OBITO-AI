@@ -77,7 +77,15 @@ export interface ShinobiArcadeWorkspace {
   leaderboard: LeaderboardEntry[];
 }
 
+export type RoundItem = Omit<ArcadeChallengeItem, 'difficulty'> & { generated?: boolean };
+
 export const shinobiArcadeService = {
+  getRound: (gameId: string, count: 10 | 50) =>
+    apiRequest<{ items: RoundItem[] }>('/arcade/round', {
+      method: 'POST',
+      body: JSON.stringify({ gameId, count }),
+    }),
+
   getWorkspace: (): Promise<ShinobiArcadeWorkspace> =>
     apiRequest<ShinobiArcadeWorkspace>('/arcade/workspace'),
 

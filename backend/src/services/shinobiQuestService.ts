@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { drawPractice } from './practiceEngine';
+import type { PracticeCard } from '../data/practiceBank';
 import {
   GEAR_CATALOG,
   QUEST_MISSIONS,
@@ -8,6 +11,8 @@ import { pool } from '../database/pool';
 import { createTestSession, getTestSession } from './tsukuyomiService';
 
 interface OwnerQuestState {
+  checks: Map<string, PracticeCard>;
+  bossTests: Map<string, string>;
   completedNodeIds: string[];
   claimedQuestIds: string[];
   unlockedWorldIds: string[];
@@ -26,6 +31,8 @@ function getOwnerState(ownerKey: string): OwnerQuestState {
   let state = questStateStore.get(ownerKey);
   if (!state) {
     state = {
+      checks: new Map(),
+      bossTests: new Map(),
       completedNodeIds: [],
       claimedQuestIds: [],
       unlockedWorldIds: ['academy-entrance'],
@@ -136,6 +143,16 @@ function computeQuestProgress(state: OwnerQuestState) {
   });
 }
 
+function knowledgeCheck(owner: string, state: OwnerQuestState, node: QuestNode) {
+  if (node.type === 'boss' || !isNodeUnlocked(state, node.id)) return { quizAnswer: '' };
+  let card = state.checks.get(node.id);
+  if (!card) {
+    card = drawPractice(owner, node.worldId, node.chapter, 1)[0];
+    state.checks.set(node.id, card);
+  }
+  return { quizQuestion: card.prompt, quizOptions: card.options, quizAnswer: '' };
+}
+
 export function getQuestWorkspace(ownerKey: string) {
   const state = getOwnerState(ownerKey);
   const { level, rank } = computeRank(state.xp);
@@ -151,6 +168,7 @@ export function getQuestWorkspace(ownerKey: string) {
       progressPercent: Math.round((completedCount / w.nodes.length) * 100),
       nodes: w.nodes.map((n) => ({
         ...n,
+        ...knowledgeCheck(ownerKey, state, n),
         unlocked: isNodeUnlocked(state, n.id),
         completed: state.completedNodeIds.includes(n.id),
       })),
@@ -289,19 +307,21 @@ export async function completeQuestNode(
     return { error: 'This stage is locked. Complete the previous stage first.', status: 403 as const };
   }
 
-  if (answer !== undefined && found.node.quizAnswer) {
-    const ok = answer.trim().toLowerCase() === found.node.quizAnswer.trim().toLowerCase();
-    if (!ok) {
-      if (!state.difficultTopics.includes(found.node.chapter)) {
-        state.difficultTopics.unshift(found.node.chapter);
-      }
-      return {
-        error: `Not quite! Review "${found.node.title}" and try the knowledge check again.`,
-        status: 400 as const,
-      };
+  const check = state.checks.get(nodeId);
+  if (!check || found.node.type === 'boss') {
+    return { error: 'Open the current stage before submitting.', status: 400 as const };
+  }
+  if (answer?.trim() !== check.answer) {
+    if (!state.difficultTopics.includes(found.node.chapter)) {
+      state.difficultTopics.unshift(found.node.chapter);
     }
+    return {
+      error: `Not quite! Review "${found.node.title}" and try the knowledge check again.`,
+      status: 400 as const,
+    };
   }
 
+  state.checks.delete(nodeId);
   const res = await markNodeCompleted(ownerKey, state, found.worldIdx, found.node, authUserId);
   return { status: 200 as const, ...res };
 }
@@ -316,15 +336,25 @@ export async function launchBossChallenge(ownerKey: string, nodeId: string) {
     return { error: 'Complete all prior stages in this world to unlock the Boss Challenge.', status: 403 as const };
   }
 
+  const cards = drawPractice(ownerKey, found.node.worldId, found.node.chapter, 10);
   const session = await createTestSession(ownerKey, {
     title: `Boss Trial: ${found.node.title}`,
     category: 'custom',
     mode: 'exam',
-    subject: found.node.subject === 'English' || found.node.subject === 'Social Science' ? undefined : found.node.subject,
+    subject: found.node.subject,
+    chapter: found.node.chapter,
     difficulty: 'mixed',
-    questionCount: 4,
-    timeLimitMinutes: 8,
-  });
+    questionCount: cards.length,
+    timeLimitMinutes: 12,
+  }, cards.map(card => ({
+    id: randomUUID(), grade: 'All Grades', board: 'General', subject: found.node.subject,
+    chapter: found.node.chapter, topic: found.node.chapter, difficulty: 'medium' as const,
+    questionType: 'mcq' as const, prompt: card.prompt, options: card.options,
+    correctAnswer: card.answer, explanation: card.explanation,
+    source: card.generated ? 'Gemini practice' : 'Academy practice',
+    verificationStatus: card.generated ? 'pending_verification' as const : 'verified' as const,
+  })));
+  state.bossTests.set(nodeId, session.test.id);
 
   return { status: 201 as const, ...session };
 }
@@ -339,6 +369,9 @@ export async function verifyBossChallengeCompletion(
   const found = findNode(nodeId);
   if (!found || found.node.type !== 'boss') {
     return { error: 'Boss challenge node not found.', status: 404 as const };
+  }
+  if (state.bossTests.get(nodeId) !== testId) {
+    return { error: 'Submit the current boss trial for this stage.', status: 400 as const };
   }
   const session = getTestSession(ownerKey, testId);
   if (!session || session.test.status !== 'submitted') {

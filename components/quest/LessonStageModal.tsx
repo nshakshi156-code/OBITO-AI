@@ -25,7 +25,7 @@ export function LessonStageView({
   onStartBoss,
   onClose,
 }: LessonStageViewProps) {
-  const [selectedOption, setSelectedOption] = useState<string>(node.quizOptions[0] ?? '');
+  const [selectedOption, setSelectedOption] = useState<string>('');
 
   const openLinkedModule = () => {
     if (node.linkedModule === 'curriculum') router.push('/modules/curriculum');
@@ -90,13 +90,13 @@ export function LessonStageView({
           ))}
           <PrimaryButton
             title={
-              node.completed
+              !selectedOption ? 'Select an answer' : node.completed
                 ? 'Stage Completed (Replay)'
                 : submitting
                   ? 'Verifying...'
                   : 'Verify & Complete Stage'
             }
-            onPress={() => onCompleteLesson(node.id, selectedOption)}
+            onPress={() => { if (selectedOption && !submitting) onCompleteLesson(node.id, selectedOption); }}
           />
         </GlassCard>
       )}
