@@ -28,6 +28,27 @@ import { autonomousRepairWorkflowService } from '../services/autonomousRepairWor
 import { releaseManagerService } from '../services/releaseManagerService';
 import { autonomousBackupService } from '../services/autonomousBackupService';
 import { autonomousMonitoringWorker } from '../services/autonomousMonitoringWorker';
+import {
+  ownerDashboardHandler,
+  ownerDecideHandler,
+  ownerResolveAppealHandler,
+} from '../controllers/akatsukiSafetyController';
+import { getOwnerQualityDashboard } from '../services/aiQualityEngine';
+import {
+  getOwnerContinuousImprovementDashboard,
+  updateFeedbackStatus,
+} from '../services/feedbackImprovementService';
+import {
+  getOwnerQuotaDashboard,
+  updateQuotaConfig,
+} from '../services/geminiApiLimitEngine';
+import {
+  getSentinelDashboard,
+  restrictAccount,
+  revokeSession,
+  setMaintenanceMode,
+} from '../services/shinobiSentinelService';
+import { getScalabilityDashboard } from '../services/scalabilityEngine';
 
 const AGENT_ROSTER = [
   { id: 'hokage', name: 'HOKAGE', role: 'Orchestrator & Policy Gate', mode: 'dry-run' },
@@ -1103,6 +1124,89 @@ export function createOwnerRouter(authMiddleware = requireOwnerAuth) {
       reason: 'worker_resume',
     });
     res.json(autonomousMonitoringWorker.resume());
+  });
+
+  // Private Owner Akatsuki Community Moderation Dashboard (Phase 7)
+  router.get('/akatsuki-moderation/dashboard', ownerDashboardHandler);
+  router.post('/akatsuki-moderation/queue/:id/decide', ownerDecideHandler);
+  router.post('/akatsuki-moderation/appeals/:id/resolve', ownerResolveAppealHandler);
+
+  // Private Owner AI Quality Monitoring Dashboard
+  router.get('/ai-quality/dashboard', async (_req: Request, res: Response) => {
+    try {
+      res.json(await getOwnerQualityDashboard());
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load AI quality dashboard.' });
+    }
+  });
+
+  // Private Owner Continuous Improvement & Feedback Dashboard
+  router.get('/continuous-improvement/dashboard', async (_req: Request, res: Response) => {
+    try {
+      res.json(await getOwnerContinuousImprovementDashboard());
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load continuous improvement dashboard.' });
+    }
+  });
+
+  router.post('/continuous-improvement/:id/status', async (req: Request, res: Response) => {
+    try {
+      const updated = await updateFeedbackStatus(String(req.params.id), req.body?.status);
+      res.json({ item: updated });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update feedback status.' });
+    }
+  });
+
+  // Private Owner Security Command Centre (Phase 19)
+  router.get('/security-command/dashboard', (_req: Request, res: Response) => {
+    res.json({
+      sentinel: getSentinelDashboard(),
+      quotas: getOwnerQuotaDashboard(),
+      firebase: getFirebaseAdminStatus(),
+    });
+  });
+
+  router.put('/security-command/quota-config', (req: Request, res: Response) => {
+    const ownerUid = (req as OwnerAuthenticatedRequest).owner?.uid ?? 'owner';
+    appendOwnerAudit({ action: 'worker_action', route: req.originalUrl, method: req.method, reason: `quota_config_update by ${ownerUid}` });
+    res.json({ config: updateQuotaConfig(req.body ?? {}) });
+  });
+
+  router.post('/security-command/kill-switch', (req: Request, res: Response) => {
+    const enabled = Boolean(req.body?.enabled);
+    const ownerUid = (req as OwnerAuthenticatedRequest).owner?.uid ?? 'owner';
+    appendOwnerAudit({ action: 'worker_action', route: req.originalUrl, method: req.method, reason: `ai_kill_switch enabled=${enabled} by ${ownerUid}` });
+    res.json({ config: updateQuotaConfig({ emergencyKillSwitch: enabled }) });
+  });
+
+  router.post('/security-command/maintenance', (req: Request, res: Response) => {
+    const ownerUid = (req as OwnerAuthenticatedRequest).owner?.uid ?? 'owner';
+    res.json({ maintenanceMode: setMaintenanceMode(Boolean(req.body?.enabled), ownerUid) });
+  });
+
+  router.post('/security-command/restrict-account', (req: Request, res: Response) => {
+    const ownerUid = (req as OwnerAuthenticatedRequest).owner?.uid ?? 'owner';
+    const targetUid = String(req.body?.uid ?? '').trim();
+    if (!targetUid) { res.status(400).json({ error: 'Target uid is required.' }); return; }
+    restrictAccount(targetUid, Boolean(req.body?.restrict), ownerUid);
+    res.json({ ok: true });
+  });
+
+  router.post('/security-command/revoke-session', (req: Request, res: Response) => {
+    const ownerUid = (req as OwnerAuthenticatedRequest).owner?.uid ?? 'owner';
+    const sessionId = String(req.body?.sessionId ?? '').trim();
+    if (!sessionId) { res.status(400).json({ error: 'sessionId is required.' }); return; }
+    revokeSession(sessionId, ownerUid);
+    res.json({ ok: true });
+  });
+
+  // Private Owner Scalability Dashboard (Phase 23)
+  router.get('/scalability/dashboard', (_req: Request, res: Response) => {
+    res.json({
+      scalability: getScalabilityDashboard(),
+      quotas: getOwnerQuotaDashboard(),
+    });
   });
 
   return router;

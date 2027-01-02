@@ -23,6 +23,7 @@ import {
   ScreenContainer,
   SectionTitle,
 } from '@/components/common';
+import { KamuiOfflineManagerPanel } from '@/components/library/KamuiOfflineManagerPanel';
 import { LibraryBookDetailView } from '@/components/library/LibraryBookDetailView';
 import { LibraryReaderView } from '@/components/library/LibraryReaderView';
 import { MyLibraryView } from '@/components/library/MyLibraryView';
@@ -321,6 +322,8 @@ export default function KamuiLibraryScreen() {
               </Pressable>
             ) : null}
           </View>
+
+          <KamuiOfflineManagerPanel />
 
           {/* Continue Reading */}
           {continueReadingItem ? (

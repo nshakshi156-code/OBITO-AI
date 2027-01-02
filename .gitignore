@@ -59,9 +59,34 @@ backend/.autonomous-data/
 *.aab
 *.keystore
 
+# archives, backups & private local uploads
+*.zip
+*.tar.gz
+*.bak
+*.backup
+private-uploads/
+uploads/
+user-profiles/
+
 # typescript
 *.tsbuildinfo
 
 # generated native folders
 /ios
 /android
+
+# Private runtime data and local backups
+/backend/storage/firebase-mirror/
+*.zip
+*.bak
+*.backup
+*.sqlite
+*.sqlite3
+*.db
+
+# Private security reports
+/SHINOBI_AUTONOMOUS_ENGINE_OWNER_AUTH_REPORT.md
+
+# Blender backup files
+/character-studio/blender/backup_proxy/
+*.blend1

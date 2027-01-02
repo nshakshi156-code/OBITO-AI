@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { KamuiCinematicBackground, LoadingAnimation } from '@/components/animations';
 import { GlassCard, GlowingCard } from '@/components/cards';
@@ -16,6 +16,8 @@ import {
   SectionTitle,
 } from '@/components/common';
 import { THEME } from '@/constants/theme';
+import { InnovationHubTab } from '@/components/akatsuki/InnovationHubTab';
+import { SafetyNotificationsPanel } from '@/components/akatsuki/SafetyNotificationsPanel';
 import {
   akatsukiService,
   type AkatsukiWorkspace,
@@ -23,7 +25,7 @@ import {
   type ProjectCategory,
 } from '@/services/api/akatsukiService';
 
-type CommunityTab = 'home' | 'rooms' | 'projects' | 'groups' | 'ai' | 'safety';
+type CommunityTab = 'home' | 'rooms' | 'innovation' | 'projects' | 'groups' | 'network' | 'ai' | 'safety';
 
 const POST_TYPES: { id: PostType | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -33,6 +35,10 @@ const POST_TYPES: { id: PostType | 'all'; label: string }[] = [
   { id: 'robotics', label: 'Robotics' },
   { id: 'science', label: 'Science' },
   { id: 'question', label: 'Question' },
+  { id: 'equation', label: 'Equation' },
+  { id: 'project_demo', label: 'Project Demo' },
+  { id: 'quiz', label: 'Quiz' },
+  { id: 'poll', label: 'Poll' },
 ];
 
 const PROJECT_CATEGORIES: { id: ProjectCategory; label: string }[] = [
@@ -48,6 +54,7 @@ export default function AkatsukiScreen() {
   const [tab, setTab] = useState<CommunityTab>('home');
   const [workspace, setWorkspace] = useState<AkatsukiWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   // Filters
@@ -55,17 +62,26 @@ export default function AkatsukiScreen() {
   const [postTypeFilter, setPostTypeFilter] = useState<PostType | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<'latest' | 'popular'>('latest');
+  const [feedCategory, setFeedCategory] = useState<'for_you' | 'following' | 'trending' | 'latest' | 'unanswered' | 'my_subjects' | 'saved'>('for_you');
 
   // Post Composer
   const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
   const [postCode, setPostCode] = useState('');
+  const [postImageUrl, setPostImageUrl] = useState('');
   const [postType, setPostType] = useState<PostType>('explanation');
   const [postRoom, setPostRoom] = useState('math-academy');
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState('');
+  const [quizQuestion, setQuizQuestion] = useState('');
+  const [quizOptions, setQuizOptions] = useState('');
+  const [quizCorrectIndex, setQuizCorrectIndex] = useState('0');
 
   // Comments
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
 
   // Project Composer
   const [projTitle, setProjTitle] = useState('');
@@ -77,6 +93,9 @@ export default function AkatsukiScreen() {
   // Study Group Composer
   const [groupName, setGroupName] = useState('');
   const [groupMission, setGroupMission] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [groupVisibility, setGroupVisibility] = useState<'public' | 'invitation'>('public');
+  const [groupApproval, setGroupApproval] = useState(false);
   const groupRoom = 'cs-academy';
 
   // AI Assistant
@@ -84,6 +103,14 @@ export default function AkatsukiScreen() {
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiResult, setAiResult] = useState<{ verificationNotice: string; response: string } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [profileUsername, setProfileUsername] = useState('');
+  const [profileBio, setProfileBio] = useState('');
+  const [profileInterests, setProfileInterests] = useState('');
+  const [profileAvatar, setProfileAvatar] = useState('');
+  const [profileVisibility, setProfileVisibility] = useState<'public' | 'friends' | 'private'>('public');
+  const [networkSearch, setNetworkSearch] = useState('');
+  const [networkProfiles, setNetworkProfiles] = useState<import('@/services/api/akatsukiService').CommunityProfile[]>([]);
+  const [friendRequests, setFriendRequests] = useState<{ incoming: import('@/services/api/akatsukiService').CommunityProfile[]; outgoing: import('@/services/api/akatsukiService').CommunityProfile[] }>({ incoming: [], outgoing: [] });
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -93,14 +120,20 @@ export default function AkatsukiScreen() {
         postType: postTypeFilter,
         query: searchQuery,
         sort: sortMode,
+        category: feedCategory,
       });
       setWorkspace(data);
+      setProfileUsername(data.profile.username ?? data.profile.pseudonymousAlias);
+      setProfileBio(data.profile.bio ?? '');
+      setProfileInterests((data.profile.learningInterests ?? []).join(', '));
+      setProfileAvatar(data.profile.avatarUrl ?? '');
+      setProfileVisibility(data.profile.visibility ?? 'public');
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Unable to load Akatsuki Community.');
     } finally {
       setLoading(false);
     }
-  }, [postTypeFilter, roomFilter, searchQuery, sortMode]);
+  }, [postTypeFilter, roomFilter, searchQuery, sortMode, feedCategory]);
 
   useEffect(() => {
     let active = true;
@@ -110,12 +143,18 @@ export default function AkatsukiScreen() {
         postType: postTypeFilter,
         query: searchQuery,
         sort: sortMode,
+        category: feedCategory,
       })
       .then((data) => {
         if (!active) return;
         setWorkspace(data);
         setErrorText(null);
         setLoading(false);
+        setProfileUsername(data.profile.username ?? data.profile.pseudonymousAlias);
+        setProfileBio(data.profile.bio ?? '');
+        setProfileInterests((data.profile.learningInterests ?? []).join(', '));
+        setProfileAvatar(data.profile.avatarUrl ?? '');
+        setProfileVisibility(data.profile.visibility ?? 'public');
       })
       .catch((err) => {
         if (!active) return;
@@ -125,7 +164,14 @@ export default function AkatsukiScreen() {
     return () => {
       active = false;
     };
-  }, [postTypeFilter, roomFilter, searchQuery, sortMode]);
+  }, [postTypeFilter, roomFilter, searchQuery, sortMode, feedCategory]);
+
+  useEffect(() => {
+    if (tab !== 'network') return;
+    akatsukiService.getFriendRequests()
+      .then(setFriendRequests)
+      .catch((err) => setErrorText(err instanceof Error ? err.message : 'Unable to load friend requests.'));
+  }, [tab]);
 
   const handleSavePost = async () => {
     if (!postTitle.trim() || !postContent.trim()) return;
@@ -136,6 +182,13 @@ export default function AkatsukiScreen() {
           title: postTitle,
           content: postContent,
           codeSnippet: postCode,
+          imageUrl: postImageUrl,
+          poll: postType === 'poll' && pollQuestion.trim() && pollOptions.trim()
+            ? { question: pollQuestion, options: pollOptions.split('|').map((option) => option.trim()).filter(Boolean) }
+            : undefined,
+          quiz: postType === 'quiz' && quizQuestion.trim() && quizOptions.trim()
+            ? { question: quizQuestion, options: quizOptions.split('|').map((option) => option.trim()).filter(Boolean), correctIndex: Math.max(0, Number(quizCorrectIndex) || 0) }
+            : undefined,
         });
         setEditingPostId(null);
       } else {
@@ -145,6 +198,13 @@ export default function AkatsukiScreen() {
           title: postTitle,
           content: postContent,
           codeSnippet: postCode,
+          imageUrl: postImageUrl,
+          poll: postType === 'poll' && pollQuestion.trim() && pollOptions.trim()
+            ? { question: pollQuestion, options: pollOptions.split('|').map((option) => option.trim()).filter(Boolean) }
+            : undefined,
+          quiz: postType === 'quiz' && quizQuestion.trim() && quizOptions.trim()
+            ? { question: quizQuestion, options: quizOptions.split('|').map((option) => option.trim()).filter(Boolean), correctIndex: Math.max(0, Number(quizCorrectIndex) || 0) }
+            : undefined,
         });
       }
       setPostTitle('');
@@ -189,6 +249,12 @@ export default function AkatsukiScreen() {
         name: groupName,
         roomId: groupRoom,
         missionTitle: groupMission,
+        description: groupDescription,
+        subject: 'Computer Science',
+        category: 'coding',
+        visibility: groupVisibility,
+        requiresApproval: groupApproval,
+        goal: groupMission,
       });
       setGroupName('');
       setGroupMission('');
@@ -209,6 +275,32 @@ export default function AkatsukiScreen() {
       setErrorText(err instanceof Error ? err.message : 'AI Community Assistant failed.');
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const handleSearchProfiles = async (query: string) => {
+    setNetworkSearch(query);
+    try {
+      const result = await akatsukiService.searchProfiles(query);
+      setNetworkProfiles(result.profiles);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Unable to search community profiles.');
+    }
+  };
+
+  const handleSaveCommunityProfile = async () => {
+    setErrorText(null);
+    try {
+      await akatsukiService.updateProfile({
+        username: profileUsername,
+        avatarUrl: profileAvatar,
+        bio: profileBio,
+        learningInterests: profileInterests.split(',').map((item) => item.trim()).filter(Boolean),
+        visibility: profileVisibility,
+      });
+      await loadWorkspace();
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Unable to update community profile.');
     }
   };
 
@@ -241,8 +333,10 @@ export default function AkatsukiScreen() {
             [
               { id: 'home', label: 'Feed', icon: 'newspaper-outline' },
               { id: 'rooms', label: 'Rooms', icon: 'school-outline' },
+              { id: 'innovation', label: 'Innovation Hub', icon: 'bulb-outline' },
               { id: 'projects', label: 'Projects', icon: 'rocket-outline' },
               { id: 'groups', label: 'Groups', icon: 'people-outline' },
+              { id: 'network', label: 'Network', icon: 'person-add-outline' },
               { id: 'ai', label: 'AI Sensei', icon: 'eye-outline' },
               { id: 'safety', label: 'Safety & Alerts', icon: 'shield-checkmark-outline' },
             ] as const
@@ -266,7 +360,20 @@ export default function AkatsukiScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={THEME.colors.burgundy}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await loadWorkspace();
+              setRefreshing(false);
+            }}
+          />
+        }
+      >
         {errorText ? <ErrorMessage message={errorText} onRetry={() => void loadWorkspace()} /> : null}
 
         {workspace && !workspace.profile.optedIn ? (
@@ -301,6 +408,14 @@ export default function AkatsukiScreen() {
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
                 <View style={styles.chipRow}>
+                  {([
+                    ['for_you', 'For You'], ['following', 'Following'], ['trending', 'Trending'], ['latest', 'Latest'],
+                    ['unanswered', 'Unanswered'], ['my_subjects', 'My Subjects'], ['saved', 'Saved']
+                  ] as const).map(([id, label]) => (
+                    <Pressable key={id} onPress={() => setFeedCategory(id)} style={[styles.chip, feedCategory === id && styles.chipActive]}>
+                      <Text style={styles.chipText}>{label}</Text>
+                    </Pressable>
+                  ))}
                   {POST_TYPES.map((pt) => (
                     <Pressable
                       key={pt.id}
@@ -346,6 +461,26 @@ export default function AkatsukiScreen() {
                   multiline
                   style={[styles.input, { minHeight: 48, marginTop: 8 }]}
                 />
+                <TextInput
+                  value={postImageUrl}
+                  onChangeText={setPostImageUrl}
+                  placeholder="Optional HTTPS educational image URL"
+                  placeholderTextColor={THEME.colors.textMuted}
+                  style={[styles.input, { marginTop: 8 }]}
+                />
+                {postType === 'poll' ? (
+                  <View style={{ marginTop: 8 }}>
+                    <TextInput value={pollQuestion} onChangeText={setPollQuestion} placeholder="Poll question" placeholderTextColor={THEME.colors.textMuted} style={styles.input} />
+                    <TextInput value={pollOptions} onChangeText={setPollOptions} placeholder="Options separated by |" placeholderTextColor={THEME.colors.textMuted} style={[styles.input, { marginTop: 8 }]} />
+                  </View>
+                ) : null}
+                {postType === 'quiz' ? (
+                  <View style={{ marginTop: 8 }}>
+                    <TextInput value={quizQuestion} onChangeText={setQuizQuestion} placeholder="Quiz question" placeholderTextColor={THEME.colors.textMuted} style={styles.input} />
+                    <TextInput value={quizOptions} onChangeText={setQuizOptions} placeholder="Answer options separated by |" placeholderTextColor={THEME.colors.textMuted} style={[styles.input, { marginTop: 8 }]} />
+                    <TextInput value={quizCorrectIndex} onChangeText={setQuizCorrectIndex} placeholder="Correct option number (0-based)" placeholderTextColor={THEME.colors.textMuted} keyboardType="number-pad" style={[styles.input, { marginTop: 8 }]} />
+                  </View>
+                ) : null}
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
                   <View style={styles.chipRow}>
                     {POST_TYPES.filter((p) => p.id !== 'all').map((pt) => (
@@ -407,9 +542,75 @@ export default function AkatsukiScreen() {
                   </View>
                   <Text style={styles.cardTitle}>{post.title}</Text>
                   <Text style={styles.bodyText}>{post.content}</Text>
+                  {post.imageUrl ? (
+                    <Image
+                      source={{ uri: post.imageUrl }}
+                      resizeMode="cover"
+                      style={{ width: '100%', height: 220, borderRadius: 12, marginTop: 10 }}
+                    />
+                  ) : null}
                   {post.codeSnippet ? (
                     <View style={styles.codeBox}>
                       <Text style={styles.codeText}>{post.codeSnippet}</Text>
+                    </View>
+                  ) : null}
+                  <View style={[styles.rowActions, { marginTop: 8 }]}>
+                    <SecondaryButton
+                      title="AI Summary"
+                      onPress={async () => {
+                        try {
+                          const result = await akatsukiService.runAiAssistant('summarize', `Summarize this educational post. ${post.title}\n${post.content}`);
+                          setAiResult({ verificationNotice: result.verificationNotice, response: result.response });
+                          setTab('ai');
+                        } catch (err) {
+                          setErrorText(err instanceof Error ? err.message : 'AI summary failed.');
+                        }
+                      }}
+                    />
+                    <SecondaryButton
+                      title="Simplify"
+                      onPress={async () => {
+                        try {
+                          const result = await akatsukiService.runAiAssistant('explain', `Explain this educational post in simpler terms. ${post.title}\n${post.content}`);
+                          setAiResult({ verificationNotice: result.verificationNotice, response: result.response });
+                          setTab('ai');
+                        } catch (err) {
+                          setErrorText(err instanceof Error ? err.message : 'AI explanation failed.');
+                        }
+                      }}
+                    />
+                  </View>
+                  {post.poll ? (
+                    <View style={{ marginTop: 10 }}>
+                      <Text style={styles.cardTitle}>{post.poll.question}</Text>
+                      {post.poll.options.map((option, index) => (
+                        <SecondaryButton
+                          key={`${option}-${index}`}
+                          title={`${option} (${post.poll?.votes[String(index)] ?? 0})`}
+                          onPress={async () => {
+                            await akatsukiService.votePoll(post.id, index);
+                            await loadWorkspace();
+                          }}
+                          style={{ marginTop: 6 }}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  {post.quiz ? (
+                    <View style={{ marginTop: 10 }}>
+                      <Text style={styles.cardTitle}>{post.quiz.question}</Text>
+                      {post.quiz.options.map((option, index) => (
+                        <SecondaryButton
+                          key={`${option}-${index}`}
+                          title={`${option}${post.quiz?.hasAnswered ? ` (${post.quiz.results?.[String(index)] ?? 0})` : ''}`}
+                          onPress={async () => {
+                            const result = await akatsukiService.answerQuiz(post.id, index);
+                            setErrorText(result.correct ? 'Correct answer.' : 'Not quite — review the explanation.');
+                            await loadWorkspace();
+                          }}
+                          style={{ marginTop: 6 }}
+                        />
+                      ))}
                     </View>
                   ) : null}
 
@@ -425,6 +626,13 @@ export default function AkatsukiScreen() {
                       title={`Insightful (${post.reactions.insightful})`}
                       onPress={async () => {
                         await akatsukiService.reactToPost(post.id, 'insightful');
+                        await loadWorkspace();
+                      }}
+                    />
+                    <SecondaryButton
+                      title={`Appreciate (${post.reactions.appreciation ?? 0})`}
+                      onPress={async () => {
+                        await akatsukiService.reactToPost(post.id, 'appreciation');
                         await loadWorkspace();
                       }}
                     />
@@ -476,8 +684,73 @@ export default function AkatsukiScreen() {
 
                   {post.comments.map((c) => (
                     <View key={c.id} style={styles.commentBox}>
-                      <Text style={styles.commentAuthor}>{c.authorAlias}</Text>
-                      <Text style={styles.bodyText}>{c.content}</Text>
+                      <Text style={styles.commentAuthor}>{c.authorAlias}{c.acceptedAnswer ? ' • Accepted Answer' : ''}</Text>
+                      {editingCommentId === c.id ? (
+                        <View>
+                          <TextInput
+                            value={editingCommentText}
+                            onChangeText={setEditingCommentText}
+                            multiline
+                            style={styles.input}
+                            placeholder="Edit your comment"
+                            placeholderTextColor={THEME.colors.textMuted}
+                          />
+                          <View style={styles.rowActions}>
+                            <PrimaryButton title="Save" onPress={async () => {
+                              await akatsukiService.updateComment(c.id, editingCommentText);
+                              setEditingCommentId(null);
+                              setEditingCommentText('');
+                              await loadWorkspace();
+                            }} />
+                            <SecondaryButton title="Cancel" onPress={() => { setEditingCommentId(null); setEditingCommentText(''); }} />
+                          </View>
+                        </View>
+                      ) : <Text style={styles.bodyText}>{c.content}</Text>}
+                      {c.parentId ? <Text style={styles.metaText}>Reply</Text> : null}
+                      <View style={styles.rowActions}>
+                        <SecondaryButton
+                          title={`Appreciate (${c.reactions?.appreciation ?? 0})`}
+                          onPress={async () => {
+                            await akatsukiService.reactToComment(c.id);
+                            await loadWorkspace();
+                          }}
+                        />
+                        {post.isOwner && post.postType === 'question' ? (
+                          <SecondaryButton title="Accept" onPress={async () => {
+                            await akatsukiService.acceptCommentAnswer(post.id, c.id);
+                            await loadWorkspace();
+                          }} />
+                        ) : null}
+                        {c.isOwner ? (
+                          <>
+                            <SecondaryButton title="Edit" onPress={() => { setEditingCommentId(c.id); setEditingCommentText(c.content); }} />
+                            <SecondaryButton title="Delete" onPress={async () => {
+                              await akatsukiService.deleteComment(c.id);
+                              await loadWorkspace();
+                            }} />
+                          </>
+                        ) : null}
+                        <SecondaryButton
+                          title="Reply"
+                          onPress={() => setCommentInputs((prev) => ({ ...prev, [`${post.id}:${c.id}`]: prev[`${post.id}:${c.id}`] ?? '' }))}
+                        />
+                      </View>
+                      <View style={styles.commentRow}>
+                        <TextInput
+                          value={commentInputs[`${post.id}:${c.id}`] ?? ''}
+                          onChangeText={(txt) => setCommentInputs((prev) => ({ ...prev, [`${post.id}:${c.id}`]: txt }))}
+                          placeholder="Write a reply..."
+                          placeholderTextColor={THEME.colors.textMuted}
+                          style={[styles.input, { flex: 1 }]}
+                        />
+                        <PrimaryButton title="Send" onPress={async () => {
+                          const val = (commentInputs[`${post.id}:${c.id}`] ?? '').trim();
+                          if (!val) return;
+                          await akatsukiService.addPostComment(post.id, val, c.id);
+                          setCommentInputs((prev) => ({ ...prev, [`${post.id}:${c.id}`]: '' }));
+                          await loadWorkspace();
+                        }} />
+                      </View>
                     </View>
                   ))}
 
@@ -508,7 +781,7 @@ export default function AkatsukiScreen() {
 
         {tab === 'rooms' && workspace ? (
           <View style={styles.sectionGap}>
-            <SectionTitle title="10 Learning Discussion Rooms" />
+            <SectionTitle title="14 Learning Discussion Rooms" />
             {workspace.rooms.map((room) => (
               <GlassCard key={room.id}>
                 <Text style={styles.cardTitle}>{room.name}</Text>
@@ -529,6 +802,8 @@ export default function AkatsukiScreen() {
             ))}
           </View>
         ) : null}
+
+        {tab === 'innovation' ? <InnovationHubTab /> : null}
 
         {tab === 'projects' && workspace ? (
           <View style={styles.sectionGap}>
@@ -622,6 +897,24 @@ export default function AkatsukiScreen() {
                 placeholderTextColor={THEME.colors.textMuted}
                 style={[styles.input, { marginTop: 8 }]}
               />
+              <TextInput
+                value={groupDescription}
+                onChangeText={setGroupDescription}
+                placeholder="Group description and learning rules"
+                placeholderTextColor={THEME.colors.textMuted}
+                multiline
+                style={[styles.input, { marginTop: 8, minHeight: 72 }]}
+              />
+              <View style={styles.rowActions}>
+                <SecondaryButton
+                  title={groupVisibility === 'public' ? 'Public Group' : 'Invitation Only'}
+                  onPress={() => setGroupVisibility((value) => value === 'public' ? 'invitation' : 'public')}
+                />
+                <SecondaryButton
+                  title={groupApproval ? 'Approval Required' : 'Open Membership'}
+                  onPress={() => setGroupApproval((value) => !value)}
+                />
+              </View>
               <View style={{ marginTop: 10 }}>
                 <PrimaryButton title="Create Study Group" onPress={() => void handleCreateGroup()} />
               </View>
@@ -634,6 +927,9 @@ export default function AkatsukiScreen() {
                 <GlassCard key={g.id}>
                   <Text style={styles.cardTitle}>{g.name}</Text>
                   <Text style={styles.bodyText}>Mission: {g.missionTitle}</Text>
+                  {g.description ? <Text style={styles.bodyText}>{g.description}</Text> : null}
+                  {g.goal ? <Text style={styles.metaText}>Goal: {g.goal} • {g.goalProgress ?? 0}/{g.goalTarget ?? g.targetCount}</Text> : null}
+                  {g.schedule ? <Text style={styles.metaText}>Schedule: {g.schedule}</Text> : null}
                   <Text style={styles.metaText}>
                     Lead: {g.teacherAlias} • Members: {g.memberAliases.length} • Progress: {g.progressCount}/{g.targetCount}
                   </Text>
@@ -653,10 +949,106 @@ export default function AkatsukiScreen() {
                         await loadWorkspace();
                       }}
                     />
+                    <SecondaryButton
+                      title="Leave"
+                      onPress={async () => {
+                        await akatsukiService.leaveStudyGroup(g.id);
+                        await loadWorkspace();
+                      }}
+                    />
+                    {g.isOwner ? (
+                      <SecondaryButton
+                        title="Delete"
+                        onPress={async () => {
+                          await akatsukiService.deleteStudyGroup(g.id);
+                          await loadWorkspace();
+                        }}
+                      />
+                    ) : null}
                   </View>
                 </GlassCard>
               ))
             )}
+          </View>
+        ) : null}
+        {tab === 'network' ? (
+          <View style={styles.sectionGap}>
+            <GlowingCard variant="crimson">
+              <SectionTitle title="Community Profile" />
+              <TextInput value={profileUsername} onChangeText={setProfileUsername} placeholder="Community username" placeholderTextColor={THEME.colors.textMuted} style={styles.input} />
+              <TextInput value={profileAvatar} onChangeText={setProfileAvatar} placeholder="HTTPS avatar URL (optional)" placeholderTextColor={THEME.colors.textMuted} style={[styles.input, { marginTop: 8 }]} />
+              <TextInput value={profileBio} onChangeText={setProfileBio} placeholder="Educational bio" placeholderTextColor={THEME.colors.textMuted} multiline style={[styles.input, { minHeight: 72, marginTop: 8 }]} />
+              <TextInput value={profileInterests} onChangeText={setProfileInterests} placeholder="Learning interests (comma separated)" placeholderTextColor={THEME.colors.textMuted} style={[styles.input, { marginTop: 8 }]} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                <View style={styles.chipRow}>
+                  {(['public', 'friends', 'private'] as const).map((visibility) => (
+                    <Pressable key={visibility} onPress={() => setProfileVisibility(visibility)} style={[styles.chip, profileVisibility === visibility && styles.chipActive]}>
+                      <Text style={styles.chipText}>{visibility[0].toUpperCase() + visibility.slice(1)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
+              <View style={{ marginTop: 10 }}>
+                <PrimaryButton title="Save Community Profile" onPress={() => void handleSaveCommunityProfile()} />
+              </View>
+            </GlowingCard>
+
+            <GlassCard>
+              <SectionTitle title="Friend Requests" />
+              {friendRequests.incoming.length === 0 ? (
+                <Text style={styles.metaText}>No incoming friend requests.</Text>
+              ) : friendRequests.incoming.map((profile) => (
+                <View key={profile.username} style={{ marginTop: 8 }}>
+                  <Text style={styles.cardTitle}>@{profile.username}</Text>
+                  <View style={styles.rowActions}>
+                    <PrimaryButton title="Accept" onPress={async () => {
+                      await akatsukiService.acceptFriendRequest(profile.username);
+                      setFriendRequests((current) => ({ ...current, incoming: current.incoming.filter((item) => item.username !== profile.username) }));
+                    }} style={{ flex: 1 }} />
+                    <SecondaryButton title="Reject" onPress={async () => {
+                      await akatsukiService.rejectFriendRequest(profile.username);
+                      setFriendRequests((current) => ({ ...current, incoming: current.incoming.filter((item) => item.username !== profile.username) }));
+                    }} />
+                  </View>
+                </View>
+              ))}
+              {friendRequests.outgoing.length > 0 ? <Text style={[styles.metaText, { marginTop: 10 }]}>Outgoing: {friendRequests.outgoing.map((profile) => `@${profile.username}`).join(', ')}</Text> : null}
+            </GlassCard>
+
+            <GlassCard>
+              <SectionTitle title="Find Shinobi Students" />
+              <TextInput
+                value={networkSearch}
+                onChangeText={(value) => void handleSearchProfiles(value)}
+                placeholder="Search pseudonymous username..."
+                placeholderTextColor={THEME.colors.textMuted}
+                style={styles.input}
+              />
+              {networkProfiles.length === 0 ? (
+                <EmptyState title="No Students Found" description="Search by community username or alias." />
+              ) : networkProfiles.map((profile) => (
+                <View key={profile.username} style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: THEME.colors.surfaceElevated, paddingTop: 10 }}>
+                  <Text style={styles.cardTitle}>@{profile.username}</Text>
+                  <Text style={styles.metaText}>{profile.pseudonymousAlias}</Text>
+                  {profile.bio ? <Text style={styles.bodyText}>{profile.bio}</Text> : null}
+                  {profile.learningInterests?.length ? <Text style={styles.metaText}>Interests: {profile.learningInterests.join(', ')}</Text> : null}
+                  <View style={styles.rowActions}>
+                    <PrimaryButton title="Friend" onPress={async () => {
+                      try { await akatsukiService.sendFriendRequest(profile.username); await loadWorkspace(); }
+                      catch (err) { setErrorText(err instanceof Error ? err.message : 'Unable to send request.'); }
+                    }} style={{ flex: 1 }} />
+                    <SecondaryButton title="Follow" onPress={async () => {
+                      try { await akatsukiService.followProfile(profile.username); await loadWorkspace(); }
+                      catch (err) { setErrorText(err instanceof Error ? err.message : 'Unable to follow student.'); }
+                    }} />
+                    <SecondaryButton title="Block" onPress={async () => {
+                      try { await akatsukiService.blockProfile(profile.username); await handleSearchProfiles(networkSearch); }
+                      catch (err) { setErrorText(err instanceof Error ? err.message : 'Unable to block student.'); }
+                    }} />
+                  </View>
+                </View>
+              ))}
+            </GlassCard>
           </View>
         ) : null}
 
@@ -714,6 +1106,7 @@ export default function AkatsukiScreen() {
 
         {tab === 'safety' && workspace ? (
           <View style={styles.sectionGap}>
+            <SafetyNotificationsPanel />
             <GlassCard>
               <SectionTitle title="Community Rules & Privacy" />
               {workspace.rules.map((r, i) => (

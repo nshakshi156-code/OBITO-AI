@@ -38,7 +38,7 @@ describe('AKATSUKI COMMUNITY Phase 20 Backend Tests', () => {
       posts: unknown[];
       rules: string[];
     };
-    assert.equal(ws.rooms.length, 10);
+    assert.equal(ws.rooms.length, 14);
     assert.ok(ws.profile.pseudonymousAlias.startsWith('Shinobi-'));
     assert.equal(ws.profile.optedIn, false);
     assert.equal(ws.posts.length, 0);
@@ -228,5 +228,286 @@ describe('AKATSUKI COMMUNITY Phase 20 Backend Tests', () => {
     ).json()) as { projects: unknown[]; auditLog: unknown[] };
     assert.equal(wsAfter.projects.length, 0);
     assert.ok(wsAfter.auditLog.length >= 1);
+  });
+
+  it('creates community profiles and supports friend, follow, block, and report isolation', async () => {
+    const profileA = await fetch(`${baseUrl}/api/akatsuki/profiles/me`, {
+      headers: { 'x-shinobi-client': 'phase2-a' },
+    });
+    assert.equal(profileA.status, 200);
+
+    const updateA = await fetch(`${baseUrl}/api/akatsuki/profiles/me`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase2-a' },
+      body: JSON.stringify({
+        username: 'shadow_coder',
+        pseudonymousAlias: 'Shadow Coder',
+        bio: 'Physics and programming learner.',
+        learningInterests: ['physics', 'coding'],
+        visibility: 'public',
+      }),
+    });
+    assert.equal(updateA.status, 200);
+
+    await fetch(`${baseUrl}/api/akatsuki/privacy`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase2-a' },
+      body: JSON.stringify({ optedIn: true }),
+    });
+    await fetch(`${baseUrl}/api/akatsuki/privacy`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase2-b' },
+      body: JSON.stringify({ optedIn: true }),
+    });
+    await fetch(`${baseUrl}/api/akatsuki/profiles/me`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase2-b' },
+      body: JSON.stringify({ username: 'nebula_notes', pseudonymousAlias: 'Nebula Notes', bio: 'Study notes and biology.' }),
+    });
+
+    const search = await fetch(`${baseUrl}/api/akatsuki/profiles/search?q=shadow`, {
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.equal(search.status, 200);
+    const searchBody = (await search.json()) as { profiles: { username: string }[] };
+    assert.ok(searchBody.profiles.some((profile) => profile.username === 'shadow_coder'));
+
+    const friendRequest = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/friend-request`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.equal(friendRequest.status, 201);
+
+    const duplicateRequest = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/friend-request`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.ok([400, 500].includes(duplicateRequest.status));
+
+    const accept = await fetch(`${baseUrl}/api/akatsuki/profiles/nebula_notes/friend-request/accept`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase2-a' },
+    });
+    assert.equal(accept.status, 200);
+
+    const friendsA = await fetch(`${baseUrl}/api/akatsuki/friends`, {
+      headers: { 'x-shinobi-client': 'phase2-a' },
+    });
+    assert.equal(friendsA.status, 200);
+    const friendsBody = (await friendsA.json()) as { friends: unknown[] };
+    assert.equal(friendsBody.friends.length, 1);
+
+    const follow = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/follow`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.equal(follow.status, 201);
+
+    const unfollow = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/follow`, {
+      method: 'DELETE',
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.equal(unfollow.status, 200);
+
+    const block = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/block`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase2-b' },
+    });
+    assert.equal(block.status, 200);
+
+    const report = await fetch(`${baseUrl}/api/akatsuki/profiles/shadow_coder/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase2-b' },
+      body: JSON.stringify({ reason: 'Inappropriate account behavior.' }),
+    });
+    assert.equal(report.status, 201);
+  });
+
+  it('supports poll voting, threaded comments, reactions, answer acceptance, and comment authorization', async () => {
+    const create = await fetch(`${baseUrl}/api/akatsuki/posts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-owner' },
+      body: JSON.stringify({
+        roomId: 'cs-academy',
+        postType: 'poll',
+        title: 'Which revision method is strongest?',
+        content: 'Vote for the method you find most effective.',
+        poll: { question: 'Best study method?', options: ['Active recall', 'Spaced repetition'] },
+      }),
+    });
+    assert.equal(create.status, 201);
+    const created = (await create.json()) as { post: { id: string } };
+
+    const vote = await fetch(`${baseUrl}/api/akatsuki/posts/${created.post.id}/poll-vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-voter' },
+      body: JSON.stringify({ optionIndex: 1 }),
+    });
+    assert.equal(vote.status, 200);
+
+    const duplicateVote = await fetch(`${baseUrl}/api/akatsuki/posts/${created.post.id}/poll-vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-voter' },
+      body: JSON.stringify({ optionIndex: 0 }),
+    });
+    assert.equal(duplicateVote.status, 400);
+
+    const comment = await fetch(`${baseUrl}/api/akatsuki/posts/${created.post.id}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-replier' },
+      body: JSON.stringify({ content: 'Spaced repetition improves long-term recall.' }),
+    });
+    assert.equal(comment.status, 201);
+    const commentBody = (await comment.json()) as { comment: { id: string } };
+
+    const reply = await fetch(`${baseUrl}/api/akatsuki/posts/${created.post.id}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-owner' },
+      body: JSON.stringify({ content: 'That is a useful explanation.', parentId: commentBody.comment.id }),
+    });
+    assert.equal(reply.status, 201);
+
+    const react = await fetch(`${baseUrl}/api/akatsuki/comments/${commentBody.comment.id}/react`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase3-voter' },
+    });
+    assert.equal(react.status, 200);
+
+    const accept = await fetch(`${baseUrl}/api/akatsuki/posts/${created.post.id}/comments/${commentBody.comment.id}/accept`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase3-owner' },
+    });
+    assert.equal(accept.status, 200);
+
+    const unauthorizedEdit = await fetch(`${baseUrl}/api/akatsuki/comments/${commentBody.comment.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-voter' },
+      body: JSON.stringify({ content: 'Unauthorized edit attempt.' }),
+    });
+    assert.equal(unauthorizedEdit.status, 403);
+
+    const edit = await fetch(`${baseUrl}/api/akatsuki/comments/${commentBody.comment.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-replier' },
+      body: JSON.stringify({ content: 'Spaced repetition is especially useful for review.' }),
+    });
+    assert.equal(edit.status, 200);
+
+    const workspace = await fetch(`${baseUrl}/api/akatsuki/workspace?category=trending`, {
+      headers: { 'x-shinobi-client': 'phase3-voter' },
+    });
+    assert.equal(workspace.status, 200);
+
+    const quiz = await fetch(`${baseUrl}/api/akatsuki/posts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-owner' },
+      body: JSON.stringify({
+        roomId: 'biology-academy',
+        postType: 'quiz',
+        title: 'Photosynthesis quiz',
+        content: 'Choose the correct cellular location.',
+        quiz: { question: 'Where does photosynthesis mainly occur?', options: ['Mitochondria', 'Chloroplast'], correctIndex: 1 },
+      }),
+    });
+    assert.equal(quiz.status, 201);
+    const quizBody = (await quiz.json()) as { post: { id: string } };
+
+    const correctAnswer = await fetch(`${baseUrl}/api/akatsuki/posts/${quizBody.post.id}/quiz-answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-voter' },
+      body: JSON.stringify({ optionIndex: 1 }),
+    });
+    assert.equal(correctAnswer.status, 200);
+    assert.equal((await correctAnswer.json()).correct, true);
+
+    const duplicateAnswer = await fetch(`${baseUrl}/api/akatsuki/posts/${quizBody.post.id}/quiz-answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase3-voter' },
+      body: JSON.stringify({ optionIndex: 0 }),
+    });
+    assert.equal(duplicateAnswer.status, 400);
+  });
+
+  it('supports study group CRUD, approval, invitations, resources, discussions, and owner permissions', async () => {
+    const create = await fetch(`${baseUrl}/api/akatsuki/groups`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-admin' },
+      body: JSON.stringify({
+        name: 'Advanced Robotics Circle',
+        roomId: 'robotics-workshop',
+        missionTitle: 'Build an autonomous sensor project',
+        description: 'A moderated project learning group.',
+        subject: 'Robotics',
+        category: 'robotics',
+        visibility: 'public',
+        requiresApproval: true,
+        rules: ['Be respectful', 'No private information'],
+        goal: 'Complete 5 milestones',
+        goalTarget: 5,
+        schedule: 'Saturday 18:00',
+      }),
+    });
+    assert.equal(create.status, 201);
+    const created = (await create.json()) as { group: { id: string } };
+
+    const pendingJoin = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/join`, {
+      method: 'POST',
+      headers: { 'x-shinobi-client': 'phase4-member' },
+    });
+    assert.equal(pendingJoin.status, 200);
+
+    const unauthorizedDiscussion = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/discussions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-member' },
+      body: JSON.stringify({ content: 'I have a sensor calibration question.' }),
+    });
+    assert.equal(unauthorizedDiscussion.status, 403);
+
+    const approve = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/members/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-admin' },
+      body: JSON.stringify({ memberKey: 'phase4-member', approve: true }),
+    });
+    assert.equal(approve.status, 200);
+
+    const discussion = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/discussions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-member' },
+      body: JSON.stringify({ content: 'A PID controller can improve steering stability.' }),
+    });
+    assert.equal(discussion.status, 201);
+
+    const resource = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/resources`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-admin' },
+      body: JSON.stringify({ title: 'Sensor Checklist', content: 'Calibrate the ultrasonic sensor at a known distance.', kind: 'note' }),
+    });
+    assert.equal(resource.status, 201);
+
+    const progress = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}/goal-progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-admin' },
+      body: JSON.stringify({ increment: 2 }),
+    });
+    assert.equal(progress.status, 200);
+
+    const update = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-shinobi-client': 'phase4-admin' },
+      body: JSON.stringify({ description: 'Updated robotics collaboration plan.', visibility: 'public' }),
+    });
+    assert.equal(update.status, 200);
+
+    const unauthorizedDelete = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}`, {
+      method: 'DELETE',
+      headers: { 'x-shinobi-client': 'phase4-member' },
+    });
+    assert.equal(unauthorizedDelete.status, 403);
+
+    const del = await fetch(`${baseUrl}/api/akatsuki/groups/${created.group.id}`, {
+      method: 'DELETE',
+      headers: { 'x-shinobi-client': 'phase4-admin' },
+    });
+    assert.equal(del.status, 200);
   });
 });

@@ -22,6 +22,7 @@ import {
   type IntensityMode,
   type VisualQuality,
 } from '@/constants/theme';
+import { AccessibilitySettingsPanel } from '@/components/settings/AccessibilitySettingsPanel';
 import { useVisualPreferencesStore } from '@/stores/useVisualPreferencesStore';
 import { notificationApiService } from '@/services/api/notificationService';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
@@ -336,6 +337,7 @@ export default function SettingsScreen() {
         </GlassCard>
 
         {/* NOTIFICATIONS */}
+        <AccessibilitySettingsPanel />
         <SectionTitle title="Notifications" accent="crimson" />
         <GlassCard style={styles.card}>
           <View style={styles.switchRow}>

@@ -1,51 +1,53 @@
-{
-  "expo": {
-    "name": "OBITO AI",
-    "slug": "obito-ai",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "scheme": "obitoai",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#08070D"
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.obitoai.academy"
-    },
-    "android": {
-      "package": "com.obitoai.academy",
-      "versionCode": 1,
-      "edgeToEdgeEnabled": true,
-      "adaptiveIcon": {
-        "backgroundColor": "#08070D",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
-    },
-    "web": {
-      "bundler": "metro",
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": [
-      "expo-router",
-      "expo-secure-store",
-      "expo-asset"
-    ],
-    "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
-      "eas": {
-        "projectId": "79a5e210-4c1d-4f30-970f-9197e0652201"
-      }
-    }
-  }
+﻿{
+    "expo":  {
+                 "name":  "OBITO AI",
+                 "slug":  "obito-ai",
+                 "version":  "1.0.0",
+                 "orientation":  "portrait",
+                 "scheme":  "obitoai",
+                 "icon":  "./assets/icon.png",
+                 "userInterfaceStyle":  "dark",
+                 "ios":  {
+                             "supportsTablet":  true,
+                             "bundleIdentifier":  "com.obitoai.academy"
+                         },
+                 "android":  {
+                                 "package":  "com.obitoai.academy",
+                                 "versionCode":  1,
+                                 "adaptiveIcon":  {
+                                                      "backgroundColor":  "#08070D",
+                                                      "foregroundImage":  "./assets/android-icon-foreground.png",
+                                                      "backgroundImage":  "./assets/android-icon-background.png",
+                                                      "monochromeImage":  "./assets/android-icon-monochrome.png"
+                                                  },
+                                 "predictiveBackGestureEnabled":  false
+                             },
+                 "web":  {
+                             "bundler":  "metro",
+                             "favicon":  "./assets/favicon.png"
+                         },
+                 "plugins":  [
+                                 "expo-router",
+                                 "expo-secure-store",
+                                 "expo-asset",
+                                 [
+                                     "expo-splash-screen",
+                                     {
+                                         "image":  "./assets/icon.png",
+                                         "resizeMode":  "contain",
+                                         "backgroundColor":  "#08070D"
+                                     }
+                                 ]
+                             ],
+                 "extra":  {
+                               "router":  {
+                                              "asyncRoutes":  {
+                                                                  "web":  true
+                                                              }
+                                          },
+                               "eas":  {
+                                           "projectId":  "79a5e210-4c1d-4f30-970f-9197e0652201"
+                                       }
+                           }
+             }
 }

@@ -19,6 +19,7 @@ import {
   ProgressBar,
   ScreenContainer,
 } from '@/components/common';
+import { AdaptiveLearningCard } from '@/components/dashboard/AdaptiveLearningCard';
 import {
   AcademyLobbyEnvironment,
   AiSenseiCard,
@@ -377,6 +378,8 @@ export default function DashboardScreen() {
               missionsCompletedToday={dailyMission.tasksCompleted}
             />
           ) : null}
+
+          <AdaptiveLearningCard />
 
           {dashboardLoading ? <SkeletonCard /> : null}
 

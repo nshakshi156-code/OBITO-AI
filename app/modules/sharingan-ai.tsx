@@ -34,6 +34,7 @@ import { SharinganHistoryView } from '@/components/sharingan/SharinganHistoryVie
 import { SharinganHomeView } from '@/components/sharingan/SharinganHomeView';
 import { SharinganToolsView } from '@/components/sharingan/SharinganToolsView';
 import { SharinganVoiceView } from '@/components/sharingan/SharinganVoiceView';
+import { AdvancedVisualStudio } from '@/components/sharingan/AdvancedVisualStudio';
 import { InteractiveReferenceBoard } from '@/components/sharingan/InteractiveReferenceBoard';
 import { SharinganVisualClassroom } from '@/components/sharingan/SharinganVisualClassroom';
 import { SharinganVisualLabPanel } from '@/components/sharingan/SharinganVisualLabPanel';
@@ -595,6 +596,7 @@ export default function SharinganAIScreen() {
       {/* Visual Classroom & Interactive AI Lab */}
       {activeView === 'visual' ? (
         <ScrollView style={styles.flex}>
+          <AdvancedVisualStudio />
           <SharinganVisualLabPanel />
           <InteractiveReferenceBoard />
           <SharinganVisualClassroom

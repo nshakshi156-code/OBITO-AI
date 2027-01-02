@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+﻿import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 
 import { env } from '../config/env';
@@ -35,7 +35,7 @@ const registerSchema = z.object({
     .optional()
     .or(z.literal('')),
   termsAccepted: z.literal(true, {
-    errorMap: () => ({ message: 'You must accept the Shinobi Academy Terms to register.' }),
+    error: 'You must accept the Shinobi Academy Terms to register.',
   }),
 });
 
@@ -261,3 +261,4 @@ export async function resetPassword(
     next(error);
   }
 }
+
