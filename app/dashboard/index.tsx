@@ -128,7 +128,7 @@ export default function DashboardScreen() {
                 fullName: sp.fullName || state.student.fullName,
                 displayName: sp.displayName || sp.fullName || state.student.displayName,
                 username: sp.normalizedUsername || sp.username || state.student.username,
-                photoURL: sp.photoURL ?? state.student.photoURL,
+                photoURL: sp.photoURL,
                 classGrade: sp.classGrade || state.student.classGrade,
                 preferredLanguage: sp.preferredLanguage || state.student.preferredLanguage,
               },
