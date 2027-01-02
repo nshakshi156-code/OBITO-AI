@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { KamuiCinematicBackground } from '@/components/animations';
@@ -13,7 +13,7 @@ import {
 } from '@/components/common';
 import { FONT_FAMILIES, THEME } from '@/constants/theme';
 import { useFirebaseAuth } from '@/services/firebase/AuthProvider';
-import { resendVerificationEmail } from '@/services/firebase/firebaseAuth';
+import { ensureVerificationEmail } from '@/services/firebase/firebaseAuth';
 import { resolveAuthenticatedHomeRoute } from '@/services/firebase/studentProfileService';
 
 export default function VerifyEmailScreen() {
@@ -24,19 +24,25 @@ export default function VerifyEmailScreen() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [infoText, setInfoText] = useState<string | null>(null);
 
-  const handleResend = async () => {
-    setErrorText(null);
-    setInfoText(null);
+  const [attempt, setAttempt] = useState(0);
+  const uid = user?.uid;
+  const verified = user?.emailVerified;
+  useEffect(() => {
+    if (!uid || verified) return;
+    let active = true;
     setLoading(true);
-    try {
-      await resendVerificationEmail();
-      setInfoText('Verification email sent. Please check your inbox.');
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Unable to send verification email.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    setErrorText(null);
+    setInfoText('Requesting verification link…');
+    ensureVerificationEmail(uid, attempt > 0)
+      .then(message => { if (active) setInfoText(message); })
+      .catch(err => {
+        if (!active) return;
+        setInfoText(null);
+        setErrorText(err instanceof Error ? err.message : 'Unable to request email.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [uid, verified, attempt]);
 
   const handleRefreshStatus = async () => {
     setErrorText(null);
@@ -69,7 +75,7 @@ export default function VerifyEmailScreen() {
               ? `Account: ${user.email}\nStatus: ${
                   user.emailVerified
                     ? 'Confirmed by Firebase Authentication'
-                    : 'Unverified — please click the verification link sent to your inbox.'
+                    : 'Open the link in your email, then refresh here. There is no numeric code.'
                 }`
               : 'No active Firebase user session. Sign in to check verification status.'}
           </Text>
@@ -94,15 +100,15 @@ export default function VerifyEmailScreen() {
           ) : (
             <>
               <PrimaryButton
-                title={loading ? 'Checking...' : 'Refresh Verification Status'}
+                title={loading ? 'Please wait…' : 'Refresh Verification Status'}
                 onPress={() => void handleRefreshStatus()}
-                disabled={loading}
+                disabled={loading || !uid}
                 style={styles.btn}
               />
               <SecondaryButton
                 title="Resend Verification Email"
-                onPress={() => void handleResend()}
-                disabled={loading}
+                onPress={() => setAttempt(n => n + 1)}
+                disabled={loading || !uid}
                 style={styles.btn}
               />
             </>
