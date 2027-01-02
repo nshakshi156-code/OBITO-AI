@@ -47,7 +47,13 @@ export function FirebaseAuthProvider({ children }: { children: React.ReactNode }
       return;
     }
 
+    let activeUid: string | undefined;
     const unsubscribe = observeAuthState((user, err) => {
+      if (activeUid && (err || user?.uid !== activeUid)) {
+        useAppStore.getState().clearProtectedSessionState();
+        useAppStore.setState({ hasEnteredAcademy: false });
+      }
+      activeUid = err ? undefined : user?.uid;
       if (err) {
         setSnapshot({
           status: 'error',
@@ -98,7 +104,7 @@ export function FirebaseAuthProvider({ children }: { children: React.ReactNode }
       user: null,
       error: null,
     }));
-  }, []);
+  }, [snapshot.user?.uid]);
 
   return (
     <FirebaseAuthContext.Provider
