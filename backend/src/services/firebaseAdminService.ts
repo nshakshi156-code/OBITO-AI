@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 
 import { env } from '../config/env';
@@ -30,11 +30,17 @@ export interface FirebaseAdminStartupReport {
   warnings: string[];
 }
 
+// ADC is opt-in for local development. Never auto-discover credentials in tests.
+function useDefaultCredentials(): boolean {
+  return process.env.NODE_ENV !== 'test' &&
+    (process.env.FIREBASE_USE_ADC === 'true' || Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS));
+}
+
 export function validateFirebaseAdminStartup(): FirebaseAdminStartupReport {
   const missingKeys: string[] = [];
   if (!env.firebase.projectId) missingKeys.push('FIREBASE_PROJECT_ID');
-  if (!env.firebase.clientEmail) missingKeys.push('FIREBASE_CLIENT_EMAIL');
-  if (!env.firebase.privateKeyConfigured) missingKeys.push('FIREBASE_PRIVATE_KEY');
+  if (!useDefaultCredentials() && !env.firebase.clientEmail) missingKeys.push('FIREBASE_CLIENT_EMAIL');
+  if (!useDefaultCredentials() && !env.firebase.privateKeyConfigured) missingKeys.push('FIREBASE_PRIVATE_KEY');
 
   const warnings: string[] = [];
   if (!env.firebase.storageBucket) {
@@ -42,12 +48,15 @@ export function validateFirebaseAdminStartup(): FirebaseAdminStartupReport {
   }
   if (missingKeys.length > 0) {
     warnings.push(
-      `Firebase Admin SDK is not fully configured (missing: ${missingKeys.join(', ')}). Running with local fallback adapters.`
+      `Firebase Admin SDK is not fully configured (missing: ${missingKeys.join(', ')}). Persistent profile storage unavailable.`
     );
   }
 
+  if (!missingKeys.length && !tokenVerifier) {
+    warnings.push('Firebase Admin initialization failed. Check backend credentials.');
+  }
   return {
-    configured: missingKeys.length === 0,
+    configured: missingKeys.length === 0 && Boolean(tokenVerifier),
     missingKeys,
     warnings,
   };
@@ -62,14 +71,15 @@ const memoryUidMap = new Map<
 function initFirebaseAdminIfConfigured() {
   if (tokenVerifier) return;
   const privateKeyRaw = process.env.FIREBASE_PRIVATE_KEY || '';
-  if (!env.firebase.projectId || !env.firebase.clientEmail || !privateKeyRaw) {
+  if (!env.firebase.projectId || (!useDefaultCredentials() && (!env.firebase.clientEmail || !privateKeyRaw))) {
     return;
   }
 
   try {
     if (!getApps().length) {
       initializeApp({
-        credential: cert({
+        projectId: env.firebase.projectId,
+        credential: useDefaultCredentials() ? applicationDefault() : cert({
           projectId: env.firebase.projectId,
           clientEmail: env.firebase.clientEmail,
           privateKey: privateKeyRaw.replace(/\\n/g, '\n'),
@@ -89,8 +99,8 @@ function initFirebaseAdminIfConfigured() {
         };
       },
     };
-  } catch (err) {
-    console.error('Firebase Admin initialization warning:', err instanceof Error ? err.message : err);
+  } catch {
+    console.error('Firebase Admin initialization failed. Check backend configuration.');
   }
 }
 
@@ -103,8 +113,7 @@ export function registerFirebaseTokenVerifier(verifier: IFirebaseTokenVerifier |
 export function getFirebaseAdminStatus(): FirebaseAdminStatus {
   const configured = Boolean(
     env.firebase.projectId &&
-      env.firebase.clientEmail &&
-      env.firebase.privateKeyConfigured
+      (useDefaultCredentials() || (env.firebase.clientEmail && env.firebase.privateKeyConfigured))
   );
   return {
     configured,
