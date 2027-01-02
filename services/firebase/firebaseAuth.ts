@@ -23,7 +23,7 @@ import { claimOrChangeUsername } from './usernameService';
 
 let cachedAuth: Auth | null = null;
 let persistenceConfigured = false;
-let lastVerificationSentAtMs = 0;
+const verificationRequests = new Map<string, { sentAt: number; pending: boolean; result: Promise<string> }>();
 
 export const VERIFICATION_RESEND_COOLDOWN_MS = 60_000;
 
@@ -85,6 +85,8 @@ export function canResendVerification(nowMs: number = Date.now()): {
   allowed: boolean;
   waitSeconds: number;
 } {
+  const uid = cachedAuth?.currentUser?.uid;
+  const lastVerificationSentAtMs = uid ? verificationRequests.get(uid)?.sentAt ?? 0 : 0;
   const elapsed = nowMs - lastVerificationSentAtMs;
   if (lastVerificationSentAtMs > 0 && elapsed < VERIFICATION_RESEND_COOLDOWN_MS) {
     return {
@@ -203,6 +205,8 @@ export async function registerWithEmail(params: {
 
   try {
     const cred = await createUserWithEmailAndPassword(auth, emailCheck.normalized, params.password);
+    // Start independently of Firestore and username reservation.
+    void ensureVerificationEmail(cred.user.uid).catch(() => undefined);
     await updateProfile(cred.user, {
       displayName: params.displayName?.trim() || params.fullName.trim(),
     });
@@ -225,8 +229,6 @@ export async function registerWithEmail(params: {
     const idToken = await cred.user.getIdToken();
     await claimOrChangeUsername(usernameCheck.normalized, idToken);
 
-    await sendEmailVerification(cred.user);
-    lastVerificationSentAtMs = Date.now();
     return mapFirebaseUser(cred.user)!;
   } catch (err) {
     throw new Error(mapFirebaseAuthError(err));
@@ -276,27 +278,39 @@ export async function sendResetEmail(email: string): Promise<void> {
   }
 }
 
-export async function resendVerificationEmail(): Promise<void> {
+// Share the signup result with the screen, including any failure. Only an
+// explicit retry should repeat a failed request during the same session.
+export async function ensureVerificationEmail(uid: string, retry = false): Promise<string> {
+  const user = initializeFirebaseAuth()?.currentUser;
+  if (!user || user.uid !== uid || !user.email) throw new Error('Sign in again to verify your email.');
+  if (user.emailVerified) return 'Already verified. Refresh your status to continue.';
+  const previous = verificationRequests.get(uid);
+  if (previous && (previous.pending || !retry)) return previous.result;
   const cooldown = canResendVerification();
-  if (!cooldown.allowed) {
-    throw new Error(`Please wait ${cooldown.waitSeconds}s before resending verification email.`);
-  }
-  const auth = initializeFirebaseAuth();
-  if (!auth?.currentUser) {
-    throw new Error('Sign in first to send a verification email.');
-  }
-  try {
-    await sendEmailVerification(auth.currentUser);
-    lastVerificationSentAtMs = Date.now();
-  } catch (err) {
+  if (!cooldown.allowed) throw new Error(`Please wait ${cooldown.waitSeconds}s before resending.`);
+  const request = { sentAt: 0, pending: true, result: Promise.resolve('') };
+  request.result = sendEmailVerification(user).then(() => {
+    request.sentAt = Date.now();
+    return 'Firebase accepted the request. Check Inbox and Spam for the verification link.';
+  }).catch((err: unknown) => {
     throw new Error(mapFirebaseAuthError(err));
-  }
+  }).finally(() => { request.pending = false; });
+  verificationRequests.set(uid, request);
+  return request.result;
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const uid = initializeFirebaseAuth()?.currentUser?.uid;
+  if (!uid) throw new Error('Sign in first to send a verification email.');
+  await ensureVerificationEmail(uid, true);
 }
 
 export async function signOutFirebase(): Promise<void> {
   const auth = initializeFirebaseAuth();
   if (!auth) return;
+  const uid = auth.currentUser?.uid;
   await signOut(auth);
+  if (uid) verificationRequests.delete(uid);
 }
 
 export async function refreshFirebaseAuthState(): Promise<FirebaseAuthUserSummary | null> {
