@@ -141,7 +141,10 @@ export function resetStudentProfileMemoryStoreForTests(): void {
 
 function getProfileStore(): IStudentProfileStore {
   if (customProfileStore) return customProfileStore;
-  return createLiveFirestoreProfileStore() ?? memoryStore;
+  const live = createLiveFirestoreProfileStore();
+  if (live) return live;
+  if (process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return memoryStore;
+  throw new StudentProfileError('Profile storage is unavailable. Please retry later.', 503, 'PROFILE_STORAGE_UNAVAILABLE');
 }
 
 function toIsoString(value: unknown, fallback: string): string {
