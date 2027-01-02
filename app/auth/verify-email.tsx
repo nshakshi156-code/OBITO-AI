@@ -18,7 +18,7 @@ import { resolveAuthenticatedHomeRoute } from '@/services/firebase/studentProfil
 
 export default function VerifyEmailScreen() {
   const router = useRouter();
-  const { user, refresh, signOut } = useFirebaseAuth();
+  const { user, refresh, signOut, error: authError } = useFirebaseAuth();
 
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -80,6 +80,7 @@ export default function VerifyEmailScreen() {
               : 'No active Firebase user session. Sign in to check verification status.'}
           </Text>
 
+          {authError ? <ErrorMessage message={authError} onRetry={() => void handleRefreshStatus()} /> : null}
           {errorText ? <ErrorMessage message={errorText} onRetry={() => setErrorText(null)} /> : null}
           {infoText ? <Text style={styles.infoText}>{infoText}</Text> : null}
 
