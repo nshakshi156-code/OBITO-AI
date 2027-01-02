@@ -87,6 +87,10 @@ export async function getProfile(
       onboardingCompleted: Boolean(studentProfile?.onboardingCompleted),
     });
   } catch (error) {
+    if (error instanceof StudentProfileError) {
+      res.status(error.status).json({ message: error.message, code: error.code });
+      return;
+    }
     next(error);
   }
 }
